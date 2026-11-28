@@ -38,6 +38,11 @@ type Source struct {
 	ContentHash      string    `json:"content_hash,omitempty"`       // sha256 of the last 200 body
 	ContentChangedAt time.Time `json:"content_changed_at,omitempty"` // last time ContentHash changed
 	ObservedSince    time.Time `json:"observed_since,omitempty"`     // first successful fetch
+
+	// Provenance / mirrors (see pin.go). Set only from pinned.txt annotations.
+	Tags       []string `json:"tags,omitempty"`        // TagRUChecked, TagWhitelist
+	Mirrors    []string `json:"mirrors,omitempty"`     // fallback URLs with the same content
+	MirrorUsed string   `json:"mirror_used,omitempty"` // mirror that served the last fetch ("" = URL itself)
 }
 
 // Limits.
@@ -104,22 +109,31 @@ func Load(dir, statePath string, now time.Time) (*Registry, error) {
 		s.Pinned = false // pinned.txt is the single source of truth
 		add(s)
 	}
-	pins, err := readLines(pinnedPath(dir))
+	lines, err := readLines(pinnedPath(dir))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	pinSet := map[string]bool{}
+	pinSet := map[string]Pin{}
+	var pins []Pin
+	for _, l := range lines {
+		if p, ok := ParsePin(l); ok {
+			if _, dup := pinSet[p.URL]; !dup {
+				pinSet[p.URL] = p
+				pins = append(pins, p)
+			}
+		}
+	}
 	for _, p := range pins {
-		if n, ok := NormalizeURL(p); ok {
-			pinSet[n] = true
+		if !seen[p.URL] {
+			add(&Source{URL: p.URL, Added: now})
 		}
 	}
 	for _, s := range r.Sources {
-		s.Pinned = pinSet[s.URL]
-	}
-	for _, p := range pins {
-		if n, ok := NormalizeURL(p); ok && !seen[n] {
-			add(&Source{URL: n, Added: now, Pinned: true})
+		p, ok := pinSet[s.URL]
+		s.Pinned = ok
+		s.Tags, s.Mirrors = nil, nil // pinned.txt is the single source of truth for both
+		if ok {
+			s.Tags, s.Mirrors = p.Tags, r.unblocked(p.Mirrors)
 		}
 	}
 	return r, nil

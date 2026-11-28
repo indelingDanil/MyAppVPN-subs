@@ -27,6 +27,10 @@ type Candidate struct {
 	Sources   []string `json:"sources"` // up to 3 source URLs, best first
 	Pinned    bool     `json:"pinned,omitempty"`
 
+	// Provenance, OR-ed over every source listing the config (not only the 3 in Sources).
+	RUChecked   bool `json:"ru_checked,omitempty"`   // some source is tagged registry.TagRUChecked
+	RUWhitelist bool `json:"ru_whitelist,omitempty"` // some source is tagged ru-checked + whitelist
+
 	// filled by validate
 	IP      string `json:"ip,omitempty"`       // address the TCP probe connected to
 	TCPms   int    `json:"tcp_ms,omitempty"`   // TCP connect time
@@ -94,6 +98,23 @@ type HistoryEntry struct {
 	LastSeen  time.Time `json:"last_seen"`
 	LastOK    time.Time `json:"last_ok,omitempty"`
 	OKStreak  int       `json:"ok_streak"`
+	// FailStreak counts consecutive failed validations (reset on success); see Resting.
+	FailStreak int `json:"fail_streak,omitempty"`
+}
+
+// Dead-config eviction (rjsxrd-style): a config that failed DeadAfterFails validations in a
+// row is not re-tested until DeadRecheck has passed since its last test. Each failed
+// re-check keeps it resting another DeadRecheck; one success clears it. Entries keep being
+// refreshed by those re-checks, so Expire only drops configs no source lists any more.
+const (
+	DeadAfterFails = 3
+	DeadRecheck    = 24 * time.Hour
+)
+
+// Resting reports whether key is a known-dead config not yet due for a re-check.
+func (h History) Resting(key string, now time.Time) bool {
+	e := h[key]
+	return e != nil && e.FailStreak >= DeadAfterFails && now.Sub(e.LastSeen) < DeadRecheck
 }
 
 // History is keyed by Candidate.Key.
@@ -142,8 +163,10 @@ func (h History) Observe(key string, ok bool, now time.Time) {
 	if ok {
 		e.OKStreak++
 		e.LastOK = now
+		e.FailStreak = 0
 	} else {
 		e.OKStreak = 0
+		e.FailStreak++
 	}
 }
 

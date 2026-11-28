@@ -168,7 +168,25 @@ func pickRelaxed(items []ranked, c caps, minTotal int, only func(ranked) bool) [
 	return out
 }
 
-// isMobile: port 443 and an RU-whitelist SNI (any exit country, RU included).
+// isMobile: port 443 and an RU-whitelist SNI (any exit country, RU included), or listed in
+// an RU-checked whitelist file (see ProvenanceBonus).
 func isMobile(it ranked) bool {
+	if it.RUWhitelist {
+		return true
+	}
 	return it.Port == 443 && SNIInList(it.SNI, RUWhitelistSNI)
+}
+
+// --- Provenance (kept apart from the pure link heuristic above) ---
+
+// scoreRUChecked rewards configs listed by an upstream that tests them from inside Russia
+// (registry.TagRUChecked). It is real-world evidence, so it weighs as much as a whitelist SNI.
+const scoreRUChecked = 3
+
+// ProvenanceBonus is added to Survivability at publish time.
+func ProvenanceBonus(c Candidate) int {
+	if c.RUChecked {
+		return scoreRUChecked
+	}
+	return 0
 }

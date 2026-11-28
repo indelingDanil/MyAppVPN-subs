@@ -51,7 +51,7 @@ type ranked struct {
 	Candidate
 	CC     string
 	Streak int
-	Score  int    // Survivability (RU-DPI heuristic)
+	Score  int    // Survivability (RU-DPI heuristic) + ProvenanceBonus
 	SNI    string // lowercased TLS/REALITY server name
 	Line   string
 }
@@ -123,7 +123,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 			cc = db.Country(c.Host) // literal IP hosts
 		}
 		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key),
-			Score: Survivability(cfg), SNI: SNIOf(cfg)})
+			Score: Survivability(cfg) + ProvenanceBonus(c), SNI: SNIOf(cfg)})
 	}
 	Rank(items)
 

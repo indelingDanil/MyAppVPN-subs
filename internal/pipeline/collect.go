@@ -31,6 +31,7 @@ type CollectOptions struct {
 // CollectResult summarises a collect run.
 type CollectResult struct {
 	Sources, SourcesOK, Links, Valid, Unique, CommitCalls int
+	Resting                                               int // dead configs skipped this run (see History.Resting); Unique includes them
 	Excluded                                              []Excluded
 }
 
@@ -75,13 +76,19 @@ func Collect(ctx context.Context, dir string, opt CollectOptions, now time.Time)
 		if s.Prunable(now) { // waits for the weekly prune instead of being fetched
 			continue
 		}
+		if s.BackingOff(now) { // failed BackoffFails+ fetches in a row: rest, retry later
+			res.Excluded = append(res.Excluded, Excluded{s.URL, s.BackoffReason(), s.Pinned})
+			log.Printf("collect: BACKOFF %s: %s", s.URL, s.BackoffReason())
+			continue
+		}
 		srcs = append(srcs, s) // dead (404) sources ARE re-fetched every run: cheap, and they may come back
 	}
 	res.Sources = len(srcs)
 
 	type fetched struct {
-		resp fetch.Response
-		err  error
+		resp   fetch.Response
+		err    error
+		mirror string // mirror that answered when the URL itself failed
 	}
 	got := make([]fetched, len(srcs))
 	sem := make(chan struct{}, opt.Workers)
@@ -89,15 +96,27 @@ func Collect(ctx context.Context, dir string, opt CollectOptions, now time.Time)
 	for i, s := range srcs {
 		wg.Add(1)
 		sem <- struct{}{}
-		go func(i int, u string) {
+		go func(i int, u string, mirrors []string) {
 			defer wg.Done()
 			defer func() { <-sem }()
 			r, err := fc.Get(ctx, u)
-			if r.Truncated {
-				log.Printf("collect: %s truncated at %d bytes", u, len(r.Body))
+			f := fetched{r, err, ""}
+			// Mirrors are tried only when the primary fails; a primary 404 with a live mirror
+			// is not "gone" (the upstream moved/blocked one host, the content still exists).
+			for _, m := range mirrors {
+				if f.err == nil || ctx.Err() != nil {
+					break
+				}
+				if mr, merr := fc.Get(ctx, m); merr == nil {
+					log.Printf("collect: %s failed (%v), using mirror %s", u, f.err, m)
+					f = fetched{mr, nil, m}
+				}
 			}
-			got[i] = fetched{r, err}
-		}(i, s.URL)
+			if f.resp.Truncated {
+				log.Printf("collect: %s truncated at %d bytes", u, len(f.resp.Body))
+			}
+			got[i] = f
+		}(i, s.URL, s.Mirrors)
 	}
 	wg.Wait()
 
@@ -121,6 +140,7 @@ func Collect(ctx context.Context, dir string, opt CollectOptions, now time.Time)
 			log.Printf("collect: FAIL %s: %v", s.URL, f.err)
 			continue
 		}
+		s.MirrorUsed = f.mirror
 		sum := sha256.Sum256(f.resp.Body)
 		changed := s.ObserveBody(now, hex.EncodeToString(sum[:]))
 		before := budget
@@ -141,6 +161,8 @@ func Collect(ctx context.Context, dir string, opt CollectOptions, now time.Time)
 			continue
 		}
 		res.Valid += len(local)
+		ruChecked := s.HasTag(registry.TagRUChecked)
+		ruWhitelist := ruChecked && s.HasTag(registry.TagWhitelist)
 		seen := map[string]bool{}
 		for _, c := range cfgs {
 			k := c.Key()
@@ -153,6 +175,8 @@ func Collect(ctx context.Context, dir string, opt CollectOptions, now time.Time)
 					cands[idx].Sources = append(cands[idx].Sources, s.URL)
 				}
 				cands[idx].Pinned = cands[idx].Pinned || s.Pinned
+				cands[idx].RUChecked = cands[idx].RUChecked || ruChecked
+				cands[idx].RUWhitelist = cands[idx].RUWhitelist || ruWhitelist
 				continue
 			}
 			if opt.MaxCandidates > 0 && len(cands) >= opt.MaxCandidates {
@@ -163,12 +187,29 @@ func Collect(ctx context.Context, dir string, opt CollectOptions, now time.Time)
 				Key: k, URI: c.Body, Host: c.Host, Port: c.Port,
 				Security: c.Security, Transport: c.Transport,
 				Sources: []string{s.URL}, Pinned: s.Pinned,
+				RUChecked: ruChecked, RUWhitelist: ruWhitelist,
 			})
 		}
 		log.Printf("collect: ok %s: links=%d valid=%d updated=%s (%s)", s.URL, st.VlessLinks, len(local),
 			s.LastUpdated.Format("2006-01-02"), s.FreshnessMethod)
 	}
 	res.Unique = len(cands)
+	// Configs that failed DeadAfterFails validations in a row rest until their re-check is due
+	// (History.Resting). RU-checked ones are exempt: their upstream re-tests them from inside
+	// Russia, where our US runners' verdict matters less.
+	if hist, err := LoadHistory(HistoryPath(dir)); err != nil {
+		log.Printf("collect: history unreadable, no dead-config skipping: %v", err)
+	} else {
+		kept := cands[:0]
+		for _, c := range cands {
+			if !c.RUChecked && hist.Resting(c.Key, now) {
+				res.Resting++
+				continue
+			}
+			kept = append(kept, c)
+		}
+		cands = kept
+	}
 	if err := reg.Save(SourcesStatePath(dir)); err != nil {
 		return res, err
 	}

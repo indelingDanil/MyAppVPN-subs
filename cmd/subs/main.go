@@ -144,8 +144,8 @@ func runCollect(ctx context.Context, args []string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("collect: sources=%d ok=%d excluded=%d commit_api_calls=%d links=%d valid(per-source unique)=%d unique=%d",
-		res.Sources, res.SourcesOK, len(res.Excluded), res.CommitCalls, res.Links, res.Valid, res.Unique)
+	log.Printf("collect: sources=%d ok=%d excluded=%d commit_api_calls=%d links=%d valid(per-source unique)=%d unique=%d resting(dead, skipped)=%d",
+		res.Sources, res.SourcesOK, len(res.Excluded), res.CommitCalls, res.Links, res.Valid, res.Unique, res.Resting)
 	for _, e := range res.Excluded {
 		log.Printf("  excluded: %s — %s", e.URL, e.Reason)
 	}
