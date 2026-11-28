@@ -11,4 +11,5 @@ xray-knife*
 /work/
 /out/
 /prev/
+/wl/
 *.jsonl
