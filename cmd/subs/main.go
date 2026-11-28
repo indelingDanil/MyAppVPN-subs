@@ -168,12 +168,16 @@ func runValidate(ctx context.Context, args []string, now time.Time) error {
 	fs.IntVar(&opt.Shard, "shard", 0, "this shard, 0..shards-1")
 	fs.IntVar(&opt.Shards, "shards", 1, "split candidates into N shards by key hash; >1 leaves the result in <dir>/shards/<shard>/ for merge")
 	fs.BoolVar(&opt.XKRealIP, "xk-rip", true, "let xray-knife report the egress IP/country (used for the remark)")
+	fs.IntVar(&opt.TransferMax, "transfer-max", 150, "transfer-check at most N xray-alive configs per shard (best first), 0 = off")
+	fs.StringVar(&opt.TransferURL, "transfer-url", "https://speed.cloudflare.com/__down?bytes=131072", "plain file downloaded through each config by the transfer check (must serve ≥ transfer-kb*1000 bytes)")
+	fs.IntVar(&opt.TransferKB, "transfer-kb", 128, "transfer check body size, KB (1000 bytes); ≥64 to get past the ~16–20 KB TSPU freeze")
+	fs.IntVar(&opt.TransferSec, "transfer-timeout", 12, "transfer check window per config, seconds")
 	_ = fs.Parse(args)
 	res, err := pipeline.Validate(ctx, *dir, opt, now)
 	if err != nil {
 		return err
 	}
-	log.Printf("validate: shard=%d/%d candidates=%d tcp_alive=%d xray_tested=%d alive=%d", opt.Shard, max(opt.Shards, 1), res.Candidates, res.TCPAlive, res.XrayTested, res.Alive)
+	log.Printf("validate: shard=%d/%d candidates=%d tcp_alive=%d xray_tested=%d alive=%d transfer_ok=%d/%d", opt.Shard, max(opt.Shards, 1), res.Candidates, res.TCPAlive, res.XrayTested, res.Alive, res.TransferOK, res.TransferTested)
 	return nil
 }
 

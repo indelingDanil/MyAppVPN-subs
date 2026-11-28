@@ -55,6 +55,9 @@ type ShardMeta struct {
 	XrayTested  int    `json:"xray_tested"`
 	Alive       int    `json:"alive"`
 	SkipXray    bool   `json:"skip_xray"`
+
+	TransferTested int `json:"transfer_tested,omitempty"`
+	TransferOK     int `json:"transfer_ok,omitempty"`
 }
 
 // ValidateStats are the run counts shown in meta.json / stats.md.
@@ -67,6 +70,9 @@ type ValidateStats struct {
 	Shards        int   `json:"shards"`
 	ShardsMissing []int `json:"shards_missing,omitempty"`
 	Untested      int   `json:"untested,omitempty"` // candidates in missing shards
+
+	TransferTested int `json:"transfer_tested,omitempty"` // xray-alive configs given the transfer check
+	TransferOK     int `json:"transfer_ok,omitempty"`
 }
 
 func candidatesFingerprint(dir string) (string, error) {
@@ -160,6 +166,8 @@ func Merge(dir, registryDir string, now time.Time) (MergeResult, error) {
 		alive = append(alive, a...)
 		res.TCPAlive += m.TCPAlive
 		res.XrayTested += m.XrayTested
+		res.TransferTested += m.TransferTested
+		res.TransferOK += m.TransferOK
 		skipXray = skipXray || m.SkipXray
 	}
 	for i := 0; i < n; i++ {

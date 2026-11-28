@@ -33,11 +33,21 @@ type ValidateOptions struct {
 	XKRealIP    bool // ask xray-knife for the egress IP + country (one extra request per config)
 	Shard       int  // this shard, 0..Shards-1
 	Shards      int  // 0/1 = unsharded (state updated in place); >1 = result left in <dir>/shards/<Shard>/ for Merge
+
+	// Transfer stage (after xray): pull TransferKB through each of the best TransferMax
+	// xray-alive configs. A short generate_204 passes even where RU TSPU freezes a flow after
+	// ~16–20 KB; a ≥64 KB body is the community test for that. From US runners it cannot see
+	// RU blocking, but it does catch nodes that stall, throttle or break on real downloads.
+	TransferMax int    // configs per shard (best first); 0 = stage off
+	TransferURL string // plain file URL serving at least TransferKB*1000 bytes
+	TransferKB  int    // body size to pull (xray-knife --amount, KB = 1000 bytes)
+	TransferSec int    // measurement window per config (xray-knife --speedtest-timeout, s)
 }
 
 // ValidateResult summarises a validate run.
 type ValidateResult struct {
 	Candidates, TCPAlive, XrayTested, Alive int
+	TransferTested, TransferOK              int
 }
 
 // Validate runs the liveness checks (no speed filtering: runners are in US/EU, users in RU).
@@ -90,6 +100,16 @@ func Validate(ctx context.Context, dir string, opt ValidateOptions, now time.Tim
 			return res, fmt.Errorf("xray-knife stage: %w (use --skip-xray for TCP-only)", err)
 		}
 		alive = passed
+
+		// Stage 3: transfer check on the best of the survivors (never drops a config).
+		if opt.TransferMax > 0 {
+			res.TransferTested, res.TransferOK, err = transferStage(ctx, dir, alive, hist, opt)
+			if err != nil {
+				// Ranking signal only: a broken transfer run must not cost us the shard.
+				log.Printf("validate: transfer stage failed: %v — configs left untested", err)
+			}
+			log.Printf("validate: transfer stage %d/%d ok", res.TransferOK, res.TransferTested)
+		}
 	}
 	res.Alive = len(alive)
 
@@ -102,10 +122,12 @@ func Validate(ctx context.Context, dir string, opt ValidateOptions, now time.Tim
 			Shard: opt.Shard, Shards: opt.Shards, Fingerprint: fp,
 			Candidates: res.Candidates, TCPAlive: res.TCPAlive, XrayTested: res.XrayTested,
 			Alive: res.Alive, SkipXray: opt.SkipXray,
+			TransferTested: res.TransferTested, TransferOK: res.TransferOK,
 		}, alive)
 	}
 	st := ValidateStats{Candidates: res.Candidates, TCPAlive: res.TCPAlive, XrayTested: res.XrayTested,
-		Alive: res.Alive, SkipXray: opt.SkipXray, Shards: 1}
+		Alive: res.Alive, SkipXray: opt.SkipXray, Shards: 1,
+		TransferTested: res.TransferTested, TransferOK: res.TransferOK}
 	return res, applyResults(dir, opt.RegistryDir, cands, alive, true, st, now)
 }
 
@@ -173,68 +195,19 @@ func tcpStage(ctx context.Context, cands []Candidate, timeout time.Duration, wor
 	return alive
 }
 
-// xrayStage tests each config through a real xray core using xray-knife:
-//
-//	xray-knife http -f in.txt -o res.jsonl -x jsonl -t N -d MS --timeout MS -u URL
-//	  --rip=true --diagnose=false --dedup-semantic=false --sort=false --quiet
-//
-// Each input link carries a tag remark (#mapps-<index>) so results map back to candidates
-// regardless of how xray-knife orders or re-serialises them.
+// xrayStage tests each config through a real xray core using xray-knife (see runXrayKnife,
+// plus --rip): one GET of opt.XKURL (generate_204) within XKTimeoutMs. Alive = xray-knife
+// status "passed"; DelayMs is the delay it reports for that request.
 func xrayStage(ctx context.Context, dir string, cands []Candidate, opt ValidateOptions) ([]Candidate, error) {
 	if len(cands) == 0 {
 		return nil, nil
 	}
-	bin, err := exec.LookPath(opt.XrayKnife)
-	if err != nil {
-		return nil, err
-	}
-	xkDir, err := filepath.Abs(filepath.Join(dir, "xk"))
-	if err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(xkDir, 0o755); err != nil {
-		return nil, err
-	}
-	in := filepath.Join(xkDir, "in.txt")
-	outPath := filepath.Join(xkDir, "res.jsonl")
-	_ = os.Remove(outPath)
-	var sb strings.Builder
-	for i, c := range cands {
-		sb.WriteString(c.URI + "#" + tag(i) + "\n")
-	}
-	if err := os.WriteFile(in, []byte(sb.String()), 0o644); err != nil {
-		return nil, err
-	}
-	args := []string{"http",
-		"-f", in, "-o", outPath, "-x", "jsonl",
-		"-t", strconv.Itoa(opt.XKThreads),
-		"-d", strconv.Itoa(opt.XKTimeoutMs),
-		"--timeout", strconv.Itoa(opt.XKTimeoutMs),
-		"-u", opt.XKURL,
-		"-z", "xray",
-		"--rip=" + strconv.FormatBool(opt.XKRealIP), "--diagnose=false", "--dedup-semantic=false", "--sort=false",
-		"--quiet",
-	}
 	// Budget: generous but bounded so a hung core can't eat the whole job.
 	budget := time.Duration(len(cands)/max(opt.XKThreads, 1)+2)*time.Duration(opt.XKTimeoutMs)*time.Millisecond*2 + 2*time.Minute
-	cctx, cancel := context.WithTimeout(ctx, budget)
-	defer cancel()
-	cmd := exec.CommandContext(cctx, bin, args...)
-	cmd.Dir = xkDir
-	cmd.Env = append(os.Environ(), "XRAY_KNIFE_HOME="+xkDir)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	log.Printf("validate: running %s %s (budget %s)", bin, strings.Join(args, " "), budget.Round(time.Second))
-	runErr := cmd.Run()
-	results, perr := parseXKResults(outPath)
-	if perr != nil {
-		if runErr != nil {
-			return nil, fmt.Errorf("%v; results: %v", runErr, perr)
-		}
-		return nil, perr
-	}
-	if runErr != nil {
-		log.Printf("validate: xray-knife exited with %v — using the %d results it wrote", runErr, len(results))
+	results, _, err := runXrayKnife(ctx, filepath.Join(dir, "xk"), cands, opt,
+		[]string{"--rip=" + strconv.FormatBool(opt.XKRealIP)}, budget)
+	if err != nil {
+		return nil, err
 	}
 	var passed []Candidate
 	for _, r := range results {
@@ -252,6 +225,159 @@ func xrayStage(ctx context.Context, dir string, cands []Candidate, opt ValidateO
 		passed = append(passed, c)
 	}
 	return passed, nil
+}
+
+// transferStage re-tests the best opt.TransferMax configs of alive (same order as the
+// --max-xray cap: streak, pinned, xray delay) with xray-knife's speed test, downloading
+// opt.TransferKB from opt.TransferURL through each one:
+//
+//	xray-knife http … --speedtest --speedtest-url URL --amount KB --speedtest-timeout S --rip=false
+//
+// It sets Transfer/DownMbps on those entries of alive in place and returns tested/ok counts.
+// A config that now fails the probe itself counts as a transfer failure. If xray-knife dies
+// early, configs it wrote nothing for stay untested (no verdict either way).
+func transferStage(ctx context.Context, dir string, alive []Candidate, hist History, opt ValidateOptions) (tested, ok int, err error) {
+	if len(alive) == 0 || opt.TransferMax <= 0 {
+		return 0, 0, nil
+	}
+	order := make([]int, len(alive))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(x, y int) bool {
+		a, b := alive[order[x]], alive[order[y]]
+		if sa, sb := streak(hist, a.Key), streak(hist, b.Key); sa != sb {
+			return sa > sb
+		}
+		if a.Pinned != b.Pinned {
+			return a.Pinned
+		}
+		return a.DelayMs < b.DelayMs
+	})
+	if len(order) > opt.TransferMax {
+		log.Printf("validate: --transfer-max %d: %d xray-alive configs not transfer-tested", opt.TransferMax, len(order)-opt.TransferMax)
+		order = order[:opt.TransferMax]
+	}
+	sub := make([]Candidate, len(order))
+	for k, i := range order {
+		sub[k] = alive[i]
+	}
+	window := time.Duration(max(opt.TransferSec, 1)) * time.Second
+	extra := []string{"--rip=false", "--speedtest",
+		"--speedtest-url", opt.TransferURL,
+		"--amount", strconv.Itoa(opt.TransferKB),
+		"--speedtest-timeout", strconv.Itoa(max(opt.TransferSec, 1)),
+	}
+	// Each config: probe (≤ XKTimeoutMs) + one download window. Doubled as for the xray stage.
+	per := time.Duration(opt.XKTimeoutMs)*time.Millisecond + window
+	budget := time.Duration(len(sub)/max(opt.XKThreads, 1)+2)*per*2 + 2*time.Minute
+	results, complete, err := runXrayKnife(ctx, filepath.Join(dir, "xk-transfer"), sub, opt, extra, budget)
+	if err != nil {
+		return 0, 0, err
+	}
+	verdict := make(map[int]xkResult, len(results))
+	for _, r := range results {
+		if k, found := untag(r.Link); found && k < len(sub) {
+			verdict[k] = r
+		}
+	}
+	amount := int64(opt.TransferKB) * 1000
+	for k, i := range order {
+		r, found := verdict[k]
+		if !found && !complete {
+			continue // run cut short: no verdict
+		}
+		tested++
+		alive[i].DownMbps = r.Download
+		if found && r.Passed && transferComplete(r.Download, window, amount) {
+			alive[i].Transfer = TransferOK
+			ok++
+		} else {
+			alive[i].Transfer = TransferFail
+		}
+	}
+	return tested, ok, nil
+}
+
+// transferComplete reports whether a speed-test result means the whole body arrived.
+// xray-knife returns the throughput of what moved within the window even when the transfer
+// stalls (rate = bytes / time since first byte), and 0 only when nothing moved. So the bytes
+// moved are at least mbps·window when the body did not finish; a body that finished gives
+// mbps·window ≥ amount. A stall can pass only if it delivered ≥ amount·(1 − ttfb/window),
+// e.g. ≥ 75% with a 3 s first byte in a 12 s window — far past the ~16–20 KB TSPU freeze.
+func transferComplete(mbps float64, window time.Duration, amount int64) bool {
+	if mbps <= 0 || amount <= 0 {
+		return false
+	}
+	return mbps*1e6/8*window.Seconds() >= float64(amount)
+}
+
+// runXrayKnife is the exec hook for xray-knife (a variable so tests can fake the binary).
+var runXrayKnifeCmd = func(ctx context.Context, bin, dir string, args []string) error {
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "XRAY_KNIFE_HOME="+dir)
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// runXrayKnife tests cands in one xray-knife batch run inside workDir:
+//
+//	xray-knife http -f in.txt -o res.jsonl -x jsonl -t N -d MS --timeout MS -u URL -z xray
+//	  --diagnose=false --dedup-semantic=false --sort=false --quiet <extra…>
+//
+// Each input link carries a tag remark (#mapps-<index>) so results map back to cands
+// regardless of how xray-knife orders or re-serialises them. complete is false when
+// xray-knife did not exit cleanly (its partial results are still returned).
+func runXrayKnife(ctx context.Context, workDir string, cands []Candidate, opt ValidateOptions, extra []string, budget time.Duration) (results []xkResult, complete bool, err error) {
+	bin, err := exec.LookPath(opt.XrayKnife)
+	if err != nil {
+		return nil, false, err
+	}
+	xkDir, err := filepath.Abs(workDir)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := os.MkdirAll(xkDir, 0o755); err != nil {
+		return nil, false, err
+	}
+	in := filepath.Join(xkDir, "in.txt")
+	outPath := filepath.Join(xkDir, "res.jsonl")
+	_ = os.Remove(outPath)
+	var sb strings.Builder
+	for i, c := range cands {
+		sb.WriteString(c.URI + "#" + tag(i) + "\n")
+	}
+	if err := os.WriteFile(in, []byte(sb.String()), 0o644); err != nil {
+		return nil, false, err
+	}
+	args := []string{"http",
+		"-f", in, "-o", outPath, "-x", "jsonl",
+		"-t", strconv.Itoa(opt.XKThreads),
+		"-d", strconv.Itoa(opt.XKTimeoutMs),
+		"--timeout", strconv.Itoa(opt.XKTimeoutMs),
+		"-u", opt.XKURL,
+		"-z", "xray",
+		"--diagnose=false", "--dedup-semantic=false", "--sort=false",
+		"--quiet",
+	}
+	args = append(args, extra...)
+	cctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	log.Printf("validate: running %s %s (budget %s)", bin, strings.Join(args, " "), budget.Round(time.Second))
+	runErr := runXrayKnifeCmd(cctx, bin, xkDir, args)
+	results, perr := parseXKResults(outPath)
+	if perr != nil {
+		if runErr != nil {
+			return nil, false, fmt.Errorf("%v; results: %v", runErr, perr)
+		}
+		return nil, false, perr
+	}
+	if runErr != nil {
+		log.Printf("validate: xray-knife exited with %v — using the %d results it wrote", runErr, len(results))
+	}
+	return results, runErr == nil, nil
 }
 
 const tagPrefix = "mapps-"
@@ -280,11 +406,12 @@ func untag(link string) (int, bool) {
 
 // xkResult is the subset of an xray-knife jsonl record we use.
 type xkResult struct {
-	Link   string
-	Passed bool
-	Delay  int
-	IP     string
-	CC     string
+	Link     string
+	Passed   bool
+	Delay    int
+	IP       string
+	CC       string
+	Download float64 // speed-test download, Mbps (0 when not run or nothing moved)
 }
 
 // parseXKResults reads xray-knife's jsonl output. Field names are matched loosely
@@ -343,6 +470,12 @@ func decodeXK(m map[string]any) xkResult {
 		Delay: num("delay", "real_delay", "realdelay", "latency", "delay_ms"),
 		IP:    str("ip", "real_ip", "realip", "exit_ip"),
 		CC:    str("location", "country", "loc", "cc", "country_code"),
+	}
+	for _, k := range []string{"download", "download_speed", "downloadspeed"} {
+		if v, ok := lm[k].(float64); ok && v > 0 {
+			r.Download = v
+			break
+		}
 	}
 	status := strings.ToLower(str("status", "result", "grade"))
 	switch {

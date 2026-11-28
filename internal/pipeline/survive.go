@@ -34,7 +34,25 @@ const (
 	// Server IP inside a whitelisted network (see Whitelist): whitelist mode is default-deny
 	// by destination IP, so this outweighs everything else, the SNI bonus included.
 	scoreCIDR = 5
+
+	// Transfer check (validate stage 3), added on top of Survivability in the rank score.
+	// A pass lifts a config one notch above the RU-SNI bonus; a fail (stalls/breaks on a real
+	// download) drops even a perfect +6 config below every untested config with score ≥ -1.
+	// Nothing is dropped: failed configs still fill the lists when nothing better is left.
+	scoreTransferOK   = 4
+	scoreTransferFail = -8
 )
+
+// TransferScore is the rank-score adjustment for a config's transfer verdict (0 = untested).
+func TransferScore(c Candidate) int {
+	switch c.Transfer {
+	case TransferOK:
+		return scoreTransferOK
+	case TransferFail:
+		return scoreTransferFail
+	}
+	return 0
+}
 
 // SNIInList reports whether sni equals a suffix in list or is a subdomain of it.
 func SNIInList(sni string, list []string) bool {
