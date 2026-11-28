@@ -26,6 +26,7 @@ type PublishOptions struct {
 	PerHost           int // max entries per server IP/host in vless.txt, reality.txt, mobile.txt (0 = unlimited)
 	PerSNI            int // max REALITY entries per SNI in vless.txt, reality.txt (0 = unlimited)
 	SourcesUsed       int
+	Whitelist         *Whitelist // RU mobile whitelist data (nil = built-in SNI list, no CIDR tagging)
 }
 
 // PublishResult summarises a publish run.
@@ -35,6 +36,7 @@ type PublishResult struct {
 	All                              int      // lines in all.txt (all parts)
 	AllFiles                         []string // all.txt, or all-1.txt, all-2.txt…
 	AllBytes                         int64
+	CIDRHit                          int // alive configs whose server IP is in a whitelisted network
 }
 
 // MaxFileBytes keeps every published file under the app's 1 MB limit.
@@ -53,6 +55,7 @@ type ranked struct {
 	Streak int
 	Score  int    // Survivability (RU-DPI heuristic)
 	SNI    string // lowercased TLS/REALITY server name
+	CIDR   bool   // server IP is in a whitelisted network (see Whitelist)
 	Line   string
 }
 
@@ -122,8 +125,12 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		if cc == geo.Unknown {
 			cc = db.Country(c.Host) // literal IP hosts
 		}
+		hit := opt.Whitelist.HasIP(serverIP(c))
+		if hit {
+			res.CIDRHit++
+		}
 		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key),
-			Score: Survivability(cfg), SNI: SNIOf(cfg)})
+			Score: SurvivabilityWL(cfg, opt.Whitelist, hit), SNI: SNIOf(cfg), CIDR: hit})
 	}
 	Rank(items)
 
@@ -149,9 +156,9 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 	for _, it := range main {
 		perCC[it.CC]++
 	}
-	// mobile.txt: whitelist-use list, RU exits included (UA not), per-host cap only.
-	mobile := pick(items, caps{max: opt.MaxPerFile, perHost: opt.PerHost},
-		func(it ranked) bool { return !excludedEverywhere[it.CC] && isMobile(it) })
+	// mobile.txt: whitelist-use list, CIDR-hit first, RU exits included (UA not), per-host cap only.
+	mobile := pick(cidrFirst(items), caps{max: opt.MaxPerFile, perHost: opt.PerHost},
+		func(it ranked) bool { return !excludedEverywhere[it.CC] && isMobile(it, opt.Whitelist) })
 	if len(main) < opt.MinTotal {
 		return res, fmt.Errorf("only %d configs for vless.txt (< --min-total %d); refusing to overwrite the published lists", len(main), opt.MinTotal)
 	}
@@ -215,6 +222,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		"by_country": res.ByCountry,
 		"published":  res.All,
 		"mobile":     res.Mobile,
+		"cidr_hit":   res.CIDRHit,
 	}
 	vst, haveVST := readValidateStats(dir)
 	if haveVST {
@@ -423,7 +431,8 @@ func statsMD(in statsInput) string {
 	fmt.Fprintf(&b, "| published (all.txt) | %d |\n", res.All)
 	fmt.Fprintf(&b, "| vless.txt | %d (reality %d, tls %d) |\n", res.Total, res.Reality, res.TLS)
 	fmt.Fprintf(&b, "| reality.txt | %d |\n", in.realityFile)
-	fmt.Fprintf(&b, "| mobile.txt (443 + RU-whitelist SNI) | %d |\n", res.Mobile)
+	fmt.Fprintf(&b, "| mobile.txt (whitelist IP, or 443 + whitelist SNI) | %d |\n", res.Mobile)
+	fmt.Fprintf(&b, "| server IP in RU whitelist networks | %d |\n", res.CIDRHit)
 	fmt.Fprintf(&b, "| alive (all countries) | %d |\n", in.alive)
 	fmt.Fprintf(&b, "| sources used | %d |\n", in.sources)
 	if in.haveVST && in.vst.Shards > 1 {
@@ -464,6 +473,9 @@ const outputReadme = `# MyAppVPN-subs — output
 Auto-generated branch (force-pushed every run, history is not kept).
 Source code, docs and disclaimer: https://github.com/indelingDanil/MyAppVPN-subs (branch ` + "`main`" + `).
 
-Files: vless.txt / vless.b64 (main list), reality.txt / reality.b64, mobile.txt / mobile.b64 (port 443 + RU-whitelist SNI), by-country/<CC>.txt,
+Files: vless.txt / vless.b64 (main list), reality.txt / reality.b64, mobile.txt / mobile.b64 (server IP in an RU-whitelist network, or port 443 + RU-whitelist SNI), by-country/<CC>.txt,
 all.txt / all.b64 (every alive config, no line cap), meta.json, stats.md.
+
+RU mobile whitelist data (networks, IPs, SNI domains): hxehex/russia-mobile-internet-whitelist
+(https://github.com/hxehex/russia-mobile-internet-whitelist, MIT), mirrored by kort0881/russia-whitelist (MIT).
 `

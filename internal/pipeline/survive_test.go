@@ -220,3 +220,94 @@ func TestPublishDiversityAndMobile(t *testing.T) {
 }
 
 func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
+
+func testWhitelist(t *testing.T, cidrs, domains string) *Whitelist {
+	t.Helper()
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, WhitelistCIDRFile), []byte(cidrs), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, WhitelistSNIFile), []byte(domains), 0o644)
+	w, _ := LoadWhitelist(dir)
+	return w
+}
+
+func TestSurvivabilityWL(t *testing.T) {
+	w := testWhitelist(t, "", "st.example-cdn.ru\n")
+	sc := func(uri string, hit bool) int {
+		return SurvivabilityWL(mustParse(t, uri), w, hit)
+	}
+	base := "vless://" + testUUID + "@h.com:"
+	if got := sc(base+"443?security=reality&pbk=k&sni=www.apple.com", true); got != 8 {
+		t.Errorf("CIDR hit: %d want 8 (3 + 5)", got)
+	}
+	if got := sc(base+"443?security=reality&pbk=k&sni=a.st.example-cdn.ru", false); got != 6 {
+		t.Errorf("dataset SNI: %d want 6", got)
+	}
+	if got := sc(base+"443?security=reality&pbk=k&sni=music.yandex.ru", true); got != 11 {
+		t.Errorf("max: %d want 11", got)
+	}
+	// the CIDR hit outweighs the SNI bonus at equal port/transport
+	if sc(base+"443?security=reality&pbk=k&sni=www.apple.com", true) <= sc(base+"443?security=reality&pbk=k&sni=ya.ru", false) {
+		t.Error("CIDR hit must rank above a whitelist SNI")
+	}
+	if Survivability(mustParse(t, base+"443?security=reality&pbk=k&sni=a.st.example-cdn.ru")) != 3 {
+		t.Error("Survivability (no data) must ignore dataset domains")
+	}
+}
+
+func mustParse(t *testing.T, uri string) *vless.Config {
+	t.Helper()
+	c, err := vless.Parse(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestPublishMobileCIDR(t *testing.T) {
+	dir := t.TempDir()
+	var alive []Candidate
+	add := func(key, host, ip, port, sni, cc string, delay int) {
+		alive = append(alive, Candidate{
+			Key: key, Host: host, IP: ip, Port: atoi(port), Security: "reality", Transport: "tcp", DelayMs: delay, ExitCC: cc,
+			URI: "vless://" + testUUID + "@" + host + ":" + port + "?security=reality&pbk=" + key + "&sni=" + sni,
+		})
+	}
+	add("sni", "s.com", "8.8.8.8", "443", "music.yandex.ru", "DE", 10)      // built-in SNI only (score 6)
+	add("cidr443", "c.com", "95.163.1.1", "443", "www.apple.com", "RU", 50) // CIDR hit via resolved IP (score 8)
+	add("cidr8443", "95.163.2.2", "", "8443", "a1.com", "RU", 20)           // literal-IP CIDR hit, odd port (score 4)
+	add("cidr8443b", "95.163.2.2", "", "8443", "a2.com", "RU", 30)          // same host
+	add("cidr8443c", "95.163.2.2", "", "8443", "a3.com", "RU", 40)          // dropped by the per-host cap (2)
+	add("none", "n.com", "9.9.9.9", "443", "www.apple.com", "DE", 5)        // neither
+	add("dset", "d.com", "9.9.9.10", "443", "cdn.dataset.ru", "NL", 5)      // dataset SNI only (score 6)
+	if err := writeJSONL(AlivePath(dir), alive); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out")
+	opt := PublishOptions{OutDir: out, MaxPerFile: 500, PerCountry: 40, PerCountryReality: 60, MinTotal: 1, PerHost: 2, PerSNI: 5, SourcesUsed: 1,
+		Whitelist: testWhitelist(t, "95.163.0.0/16\n", "dataset.ru\n")}
+	res, err := Publish(dir, opt, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Check(out, 500); err != nil {
+		t.Fatal(err)
+	}
+	if res.CIDRHit != 4 {
+		t.Errorf("CIDRHit = %d want 4", res.CIDRHit)
+	}
+	b, _ := os.ReadFile(filepath.Join(out, "mobile.txt"))
+	var got []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		k := l[strings.Index(l, "pbk=")+4:]
+		got = append(got, k[:strings.IndexAny(k, "&#")])
+	}
+	// CIDR hits first (443 before the odd port by score, per-host cap 2), then SNI hits by rank
+	if want := "cidr443 cidr8443 cidr8443b dset sni"; strings.Join(got, " ") != want || res.Mobile != 5 {
+		t.Errorf("mobile.txt (%d): %s want %s", res.Mobile, strings.Join(got, " "), want)
+	}
+	// without data: SNI rule with the built-in list only
+	opt.Whitelist = nil
+	if res, err = Publish(dir, opt, time.Now()); err != nil || res.Mobile != 1 || res.CIDRHit != 0 {
+		t.Errorf("no whitelist: mobile=%d cidr=%d err=%v", res.Mobile, res.CIDRHit, err)
+	}
+}
