@@ -190,9 +190,15 @@ func runPublish(args []string, now time.Time) error {
 	fs.IntVar(&opt.PerSNI, "per-sni", 15, "max REALITY configs per SNI in vless.txt, reality.txt (0 = unlimited)")
 	fs.IntVar(&opt.MinTotal, "min-total", 20, "refuse to publish when fewer configs survive (keeps the previous output)")
 	fs.IntVar(&opt.SourcesUsed, "sources-used", -1, "override meta.json sources_used (default: from state)")
+	wlDir := fs.String("whitelist", "", "dir with RU mobile whitelist data (cidrwhitelist.txt, ipwhitelist.txt, whitelist.txt); missing files are skipped")
 	_ = fs.Parse(args)
 	if opt.OutDir == "" {
 		opt.OutDir = *dir + "/out"
+	}
+	var notes []string
+	opt.Whitelist, notes = pipeline.LoadWhitelist(*wlDir)
+	for _, n := range notes {
+		log.Print(n)
 	}
 	res, err := pipeline.Publish(*dir, opt, now)
 	if err != nil {
@@ -200,5 +206,6 @@ func runPublish(args []string, now time.Time) error {
 	}
 	log.Printf("publish: vless.txt=%d (reality=%d tls=%d) reality.txt=%d mobile.txt=%d countries=%d → %s",
 		res.Total, res.Reality, res.TLS, res.RealityFile, res.Mobile, len(res.ByCountry), opt.OutDir)
+	log.Printf("publish: %d alive configs have their server IP in a whitelisted network", res.CIDRHit)
 	return nil
 }

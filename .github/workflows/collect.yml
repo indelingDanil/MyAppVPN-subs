@@ -175,11 +175,31 @@ jobs:
       - name: Merge shards
         run: ./subs merge --dir work --registry registry
 
+      # RU mobile whitelist data (MIT): networks/IPs/SNI that whitelist-mode mobile networks let
+      # through. Primary: hxehex; fallback: kort0881's daily mirror of the same files. Any file that
+      # fails is just skipped by publish (no CIDR tagging / built-in SNI list only).
+      - name: Download RU mobile whitelist (CIDR / IP / SNI)
+        continue-on-error: true
+        env:
+          WL_MAIN: https://raw.githubusercontent.com/hxehex/russia-mobile-internet-whitelist/main
+          WL_MIRROR: https://raw.githubusercontent.com/kort0881/russia-whitelist/main/data/upstream
+        run: |
+          mkdir -p wl
+          get() {  # $1 = name upstream (and ours), $2 = name in the mirror
+            curl -fsSL --retry 2 --max-time 60 --max-filesize 20000000 -o "wl/$1" "$WL_MAIN/$1" ||
+              curl -fsSL --retry 2 --max-time 60 --max-filesize 20000000 -o "wl/$1" "$WL_MIRROR/$2" ||
+              { echo "::warning::whitelist $1 unavailable — skipped"; rm -f "wl/$1"; }
+          }
+          get cidrwhitelist.txt cidrwhitelist.txt
+          get ipwhitelist.txt ipwhitelist.txt
+          get whitelist.txt whitelist-domains-upstream.txt
+          wc -l wl/* || true
+
       - name: Publish
         run: |
           MMDB_ARG=""
           [ -f GeoLite2-Country.mmdb ] && MMDB_ARG="--mmdb GeoLite2-Country.mmdb"
-          ./subs publish --dir work --out out $MMDB_ARG
+          ./subs publish --dir work --out out $MMDB_ARG --whitelist wl
           ./subs check --out out
           cat out/stats.md >> "$GITHUB_STEP_SUMMARY"
 

@@ -36,10 +36,10 @@ https://cdn.jsdelivr.net/gh/indelingDanil/MyAppVPN-subs@output/vless.txt
 
 | File | Contents |
 |---|---|
-| `vless.txt` / `vless.b64` | Main list: up to 500 servers, ranked by RU-survivability (port 443, tcp/xhttp, RU-whitelist SNI and configs from sources that test inside Russia first; grpc, odd ports and fake SNIs last), then REALITY before TLS, at most 2 per server IP, at most 15 REALITY per SNI, at most 40 per country, no RU/UA exits |
+| `vless.txt` / `vless.b64` | Main list: up to 500 servers, ranked by RU-survivability (server IP in an RU-whitelist network, port 443, tcp/xhttp, RU-whitelist SNI first; grpc, odd ports and fake SNIs last), then REALITY before TLS, at most 2 per server IP, at most 15 REALITY per SNI, at most 40 per country, no RU/UA exits |
 | `reality.txt` / `reality.b64` | REALITY only: up to 500 servers, at most 60 per country, no RU/UA exits |
 | `by-country/<CC>.txt` | One file per country (ISO code), up to 500 servers. `RU.txt` exists for whitelist-only networks; `UA` is not published |
-| `mobile.txt` / `mobile.b64` | For Russian mobile networks with SNI/IP whitelists: port-443 servers whose TLS/REALITY SNI is a Russian-whitelist domain (yandex, vk, mail.ru, sber, ozon…), plus servers from whitelist lists that their author tests inside Russia (see [Sources](#sources-and-attribution)), at most 2 per server IP, RU exits included (an RU-hosted IP is often the only one a whitelist lets through), no UA |
+| `mobile.txt` / `mobile.b64` | For Russian mobile networks with SNI/IP whitelists. First, servers whose IP is inside a network from the RU mobile whitelist (any port, 443 first: whitelist mode filters by destination IP, so this matters most); then port-443 servers whose TLS/REALITY SNI is a Russian-whitelist domain (yandex, vk, mail.ru, sber, ozon… plus the community SNI list, see Design notes). At most 2 per server IP, RU exits included (an RU-hosted IP is often the only one a whitelist lets through), no UA |
 | `all.txt` / `all.b64` | Every server that passed the check, in the same order, no line or per-country limit, RU included, no UA. Can be several MB: meant for clients that handle big lists, not for the app |
 | `meta.json` | Update time, counts (collected / TCP-alive / xray-alive / published, total / reality / tls / per country), sources used, excluded sources with reasons |
 | `stats.md` | The same stats in readable form |
@@ -140,6 +140,7 @@ go test ./...
 - **Keepalive.** GitHub disables cron workflows after 60 days without activity. Once a month `keepalive.yml` re-enables them through the API, and it pushes an empty commit only if `main` has had no commits for 45 days.
 - **Pinned tools.** `collect.yml` pins xray-knife to one release and checks its sha256. After each publish, the changed files are purged from the jsDelivr cache.
 - **GeoIP.** GeoLite2-Country comes from the [P3TERX/GeoLite.mmdb](https://github.com/P3TERX/GeoLite.mmdb) mirror and is only a fallback. GeoLite2 data © MaxMind, CC BY-SA 4.0.
+- **RU mobile whitelist data.** Each publish downloads `cidrwhitelist.txt` (~30k networks), `ipwhitelist.txt` and `whitelist.txt` (~900 SNI domains) from [hxehex/russia-mobile-internet-whitelist](https://github.com/hxehex/russia-mobile-internet-whitelist) (MIT, © hxehex), with [kort0881/russia-whitelist](https://github.com/kort0881/russia-whitelist) (MIT, daily mirror in `data/upstream/`) as a fallback. A config whose server IP (the address the validator connected to, or a literal IP host) is inside one of these networks gets +5 survivability, more than the +3 for a whitelist SNI; the domains are added to the built-in SNI list. If the download fails, the run goes on without IP tagging and with the built-in SNI list. These lists are community-maintained and approximate.
 
 ## Disclaimer
 

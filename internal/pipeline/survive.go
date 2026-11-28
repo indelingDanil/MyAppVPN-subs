@@ -29,8 +29,11 @@ const (
 	scorePort443  = 2  // port 443 gains this, any other port loses it
 	scoreTransOK  = 1  // tcp / raw / xhttp / splithttp, or ws over TLS on 443
 	scoreTransBad = -2 // grpc
-	scoreRUSNI    = 3  // SNI in RUWhitelistSNI
+	scoreRUSNI    = 3  // SNI in RUWhitelistSNI (or the dataset SNI list, see Whitelist)
 	scoreJunkSNI  = -3 // obviously fake SNI
+	// Server IP inside a whitelisted network (see Whitelist): whitelist mode is default-deny
+	// by destination IP, so this outweighs everything else, the SNI bonus included.
+	scoreCIDR = 5
 )
 
 // SNIInList reports whether sni equals a suffix in list or is a subdomain of it.
@@ -83,8 +86,15 @@ func SNIOf(c *vless.Config) string {
 // Survivability is a pure heuristic of how likely a config is to survive Russian mobile DPI
 // and SNI/IP whitelists (the US validators cannot see that). Higher is better; it only
 // demotes, nothing is dropped. Port 443 +2 / other -2; tcp, raw, xhttp (or ws+tls on 443) +1,
-// grpc -2; whitelist SNI +3; junk SNI -3. Range -7..+6.
+// grpc -2; whitelist SNI +3; junk SNI -3. Range -7..+6. It uses the built-in SNI list only;
+// see SurvivabilityWL for the whitelist-data version.
 func Survivability(c *vless.Config) int {
+	return SurvivabilityWL(c, nil, false)
+}
+
+// SurvivabilityWL is Survivability with the whitelist datasets: the SNI bonus also applies to
+// the dataset domains, and cidrHit (server IP in a whitelisted network) adds +5. Range -7..+11.
+func SurvivabilityWL(c *vless.Config, w *Whitelist, cidrHit bool) int {
 	s := 0
 	if c.Port == 443 {
 		s += scorePort443
@@ -102,11 +112,14 @@ func Survivability(c *vless.Config) int {
 		s += scoreTransBad
 	}
 	sni := SNIOf(c)
-	if SNIInList(sni, RUWhitelistSNI) {
+	if w.HasSNI(sni) {
 		s += scoreRUSNI
 	}
 	if JunkSNI(sni) {
 		s += scoreJunkSNI
+	}
+	if cidrHit {
+		s += scoreCIDR
 	}
 	return s
 }
@@ -168,13 +181,27 @@ func pickRelaxed(items []ranked, c caps, minTotal int, only func(ranked) bool) [
 	return out
 }
 
-// isMobile: port 443 and an RU-whitelist SNI (any exit country, RU included), or listed in
-// an RU-checked whitelist file (see ProvenanceBonus).
-func isMobile(it ranked) bool {
-	if it.RUWhitelist {
-		return true
+// isMobile: server IP in a whitelisted network (any port: the IP is what the whitelist gates,
+// and the score already puts 443 first), or port 443 with an RU-whitelist SNI. Any exit
+// country, RU included.
+func isMobile(it ranked, w *Whitelist) bool {
+	return it.RUWhitelist || it.CIDR || (it.Port == 443 && w.HasSNI(it.SNI))
+}
+
+// cidrFirst returns items with the CIDR-hit entries first, rank order kept inside each group.
+func cidrFirst(items []ranked) []ranked {
+	out := make([]ranked, 0, len(items))
+	for _, it := range items {
+		if it.CIDR || it.RUWhitelist {
+			out = append(out, it)
+		}
 	}
-	return it.Port == 443 && SNIInList(it.SNI, RUWhitelistSNI)
+	for _, it := range items {
+		if !it.CIDR && !it.RUWhitelist {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // --- Provenance (kept apart from the pure link heuristic above) ---
