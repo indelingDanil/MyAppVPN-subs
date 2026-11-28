@@ -6,7 +6,7 @@
 //	subs shards   --dir work [--per-shard 3000] [--max-shards 20]   (prints the shard count)
 //	subs validate --dir work [--xray-knife ./xray-knife | --skip-xray] [--shard i --shards N]
 //	subs merge    --dir work [--registry registry]   (combine validate shards → alive.jsonl + state)
-//	subs rucheck  --dir work [--max 100] [--checkhost]   (optional: TCP-check top endpoints from RU probes)
+//	subs rucheck  --dir work [--max 100] [--whitelist wl] [--checkhost]  (optional: TCP-check top endpoints from RU probes)
 //	subs publish  --dir work [--out work/out] [--mmdb GeoLite2-Country.mmdb] [--asn-mmdb GeoLite2-ASN.mmdb] [--whitelist wl]
 //	subs check    --out work/out   (verify the published tree against the app contract)
 package main
@@ -198,12 +198,14 @@ func runRUCheck(ctx context.Context, args []string, now time.Time) error {
 	fs.StringVar(&gp.BaseURL, "globalping-url", "", "Globalping API base (default https://api.globalping.io)")
 	checkHost := fs.Bool("checkhost", false, "fall back to check-host.net (2 RU nodes) when Globalping is rate limited or failing")
 	chMax := fs.Int("checkhost-max", 20, "at most N check-host.net targets per run")
+	wlDir := fs.String("whitelist", "", "dir with RU mobile whitelist data (as publish): rank targets the way publish will")
 	_ = fs.Parse(args)
 	chain := ruvantage.Chain{Primary: gp}
 	if *checkHost {
 		chain.Fallback = &ruvantage.CheckHost{MaxTargets: *chMax}
 	}
 	opt.Checker = chain
+	opt.Whitelist, _ = pipeline.LoadWhitelist(*wlDir)
 	if gp.Token == "" {
 		log.Printf("rucheck: GLOBALPING_TOKEN not set: anonymous (250 tests/hour per IP)")
 	}

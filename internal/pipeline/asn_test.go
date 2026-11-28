@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func TestASNScore(t *testing.T) {
+func TestRankScoreASN(t *testing.T) {
 	cases := []struct {
 		asn  uint
 		sni  string
@@ -27,8 +27,8 @@ func TestASNScore(t *testing.T) {
 		{12345, "", 0},
 	}
 	for _, c := range cases {
-		if got := ASNScore(c.asn, c.sni); got != c.want {
-			t.Errorf("ASNScore(%d, %q) = %d want %d", c.asn, c.sni, got, c.want)
+		if got := asnPart(t, c.asn, c.sni); got != c.want {
+			t.Errorf("ASN part (%d, %q) = %d want %d", c.asn, c.sni, got, c.want)
 		}
 	}
 }

@@ -25,38 +25,126 @@ var junkTLDs = map[string]bool{
 	"localhost": true, "internal": true, "example": true,
 }
 
-// Survivability score weights (see Survivability).
+// Rank-score weights (see RankScore). The US validators cannot see Russian blocking, so the
+// score estimates how likely a config is to survive RU DPI and mobile SNI/IP whitelists.
+// Higher is better; a weight only reorders, nothing is dropped. Full table:
+//
+//	signal                                    weight   data
+//	port 443 / any other port                 +2 / -2  link
+//	tcp, raw, xhttp, splithttp (ws: tls+443)  +1       link
+//	grpc                                      -2       link
+//	SNI in RU whitelist (built-in + dataset)  +3       link, whitelist.txt
+//	junk SNI (label "rkn", non-public TLD)    -3       link
+//	server IP in an RU whitelist network      +5       cidrwhitelist.txt, ipwhitelist.txt
+//	listed by an RU-checked source            +3       registry/pinned.txt tag ru-checked
+//	burned hoster (high / lower confidence)   -2 / -1  GeoLite2-ASN
+//	brand SNI on a non-brand ASN              -1       GeoLite2-ASN
+//	128 KB transfer ok / fail                 +4 / -8  validate stage 3 (US runners)
+//	RU-vantage TCP partial                    -1       Globalping / check-host
+//	RU-vantage TCP blocked                    -38      Globalping / check-host
+//
+// Unblocked configs score scoreMin..scoreMax (-19..+18); a blocked one scores at most -20.
 const (
-	scorePort443  = 2  // port 443 gains this, any other port loses it
-	scoreTransOK  = 1  // tcp / raw / xhttp / splithttp, or ws over TLS on 443
-	scoreTransBad = -2 // grpc
-	scoreRUSNI    = 3  // SNI in RUWhitelistSNI (or the dataset SNI list, see Whitelist)
-	scoreJunkSNI  = -3 // obviously fake SNI
-	// Server IP inside a whitelisted network (see Whitelist): whitelist mode is default-deny
-	// by destination IP, so this outweighs everything else, the SNI bonus included.
-	scoreCIDR = 5
+	scorePort443  = 2  // port 443 gains this, any other port loses it: 443 is what DPI expects for TLS
+	scoreTransOK  = 1  // tcp / raw / xhttp / splithttp, or ws over TLS on 443: plain-looking HTTPS flows
+	scoreTransBad = -2 // grpc: a distinctive HTTP/2 pattern, often throttled in RU
+	scoreRUSNI    = 3  // SNI in the RU whitelist (built-in + dataset): looks like local traffic
+	scoreJunkSNI  = -3 // obviously fake SNI: trivially fingerprinted
 
-	// Transfer check (validate stage 3), added on top of Survivability in the rank score.
-	// A pass lifts a config one notch above the RU-SNI bonus; a fail (stalls/breaks on a real
-	// download) drops even a perfect +6 config below every untested config with score ≥ -1.
-	// Nothing is dropped: failed configs still fill the lists when nothing better is left.
+	// Server IP inside an RU mobile whitelist network: whitelist mode is default-deny by
+	// destination IP, so this outweighs every link signal, the SNI bonus included.
+	scoreCIDR = 5
+	// Listed by an upstream that tests from inside Russia (registry.TagRUChecked): real-world
+	// evidence, weighs as much as a whitelist SNI.
+	scoreRUChecked = 3
+
+	scoreBurnedHigh    = -2 // hoster repeatedly reported blocked/frozen from RU (BurnedHosters, High)
+	scoreBurnedLow     = -1 // common suspect hoster, fewer reports
+	scoreBrandMismatch = -1 // big-brand SNI on a random VPS: a mismatch DPI can spot (BrandSNIs)
+
+	// 128 KB download through the proxy (validate stage 3): a pass is the best US-side evidence
+	// that a config carries real traffic; a fail (stall/break mid-download) sinks it below most
+	// untested configs. Still kept: it fills the lists when nothing better is left.
 	scoreTransferOK   = 4
 	scoreTransferFail = -8
 
-	// RU-vantage TCP check (see RUPenalty): a negative signal only, a pass adds nothing.
-	scoreRUBlocked = -15 // no RU probe could TCP-connect: below every unblocked config
-	scoreRUPartial = -1  // some RU probes failed (per-ISP blocking or probe noise)
+	scoreRUPartial = -1 // some RU probes could not TCP-connect: per-ISP blocking or probe noise
+
+	scoreMax = scorePort443 + scoreTransOK + scoreRUSNI + scoreCIDR + scoreRUChecked + scoreTransferOK
+	scoreMin = -scorePort443 + scoreTransBad + scoreJunkSNI + scoreBurnedHigh + scoreBrandMismatch +
+		scoreTransferFail + scoreRUPartial
+	// No RU probe could TCP-connect: the IP is blocked in Russia, so the config ranks below every
+	// unblocked one whatever else it has (it stays in the lists as a last resort).
+	scoreRUBlocked = scoreMin - scoreMax - 1
 )
 
-// TransferScore is the rank-score adjustment for a config's transfer verdict (0 = untested).
-func TransferScore(c Candidate) int {
-	switch c.Transfer {
-	case TransferOK:
-		return scoreTransferOK
-	case TransferFail:
-		return scoreTransferFail
+// Signals is everything the rank score knows about one alive config.
+type Signals struct {
+	Cfg       *vless.Config     // the parsed link: port, transport, security, SNI
+	Whitelist *Whitelist        // RU whitelist data; nil = built-in SNI list only
+	CIDR      bool              // server IP in a whitelisted network (Whitelist.HasIP)
+	ASN       uint              // server (entry) IP's ASN, 0 = unknown
+	RUChecked bool              // Candidate.RUChecked
+	Transfer  string            // Candidate.Transfer: TransferOK, TransferFail, "" = untested
+	RU        ruvantage.Verdict // RU-vantage TCP verdict, Unknown = not checked
+}
+
+// RankScore is the one score Rank sorts by: the sum of the weights above for the signals a
+// config has. Missing data (no whitelist, no ASN db, untested transfer, no RU check) adds 0.
+func RankScore(s Signals) int {
+	c := s.Cfg
+	n := 0
+	if c.Port == 443 {
+		n += scorePort443
+	} else {
+		n -= scorePort443
 	}
-	return 0
+	switch c.Transport {
+	case "tcp", "raw", "xhttp", "splithttp":
+		n += scoreTransOK
+	case "ws":
+		if c.Security == "tls" && c.Port == 443 {
+			n += scoreTransOK
+		}
+	case "grpc":
+		n += scoreTransBad
+	}
+	sni := SNIOf(c)
+	if s.Whitelist.HasSNI(sni) {
+		n += scoreRUSNI
+	}
+	if JunkSNI(sni) {
+		n += scoreJunkSNI
+	}
+	if s.CIDR {
+		n += scoreCIDR
+	}
+	if s.RUChecked {
+		n += scoreRUChecked
+	}
+	if h, ok := BurnedHosters[s.ASN]; ok && s.ASN != 0 {
+		if h.High {
+			n += scoreBurnedHigh
+		} else {
+			n += scoreBurnedLow
+		}
+	}
+	if BrandMismatch(s.ASN, sni) {
+		n += scoreBrandMismatch
+	}
+	switch s.Transfer {
+	case TransferOK:
+		n += scoreTransferOK
+	case TransferFail:
+		n += scoreTransferFail
+	}
+	switch s.RU {
+	case ruvantage.Blocked:
+		n += scoreRUBlocked
+	case ruvantage.Partial:
+		n += scoreRUPartial
+	}
+	return n
 }
 
 // SNIInList reports whether sni equals a suffix in list or is a subdomain of it.
@@ -104,60 +192,6 @@ func SNIOf(c *vless.Config) string {
 		return strings.ToLower(c.Host)
 	}
 	return ""
-}
-
-// Survivability is a pure heuristic of how likely a config is to survive Russian mobile DPI
-// and SNI/IP whitelists (the US validators cannot see that). Higher is better; it only
-// demotes, nothing is dropped. Port 443 +2 / other -2; tcp, raw, xhttp (or ws+tls on 443) +1,
-// grpc -2; whitelist SNI +3; junk SNI -3. Range -7..+6. It uses the built-in SNI list only;
-// see SurvivabilityWL for the whitelist-data version.
-func Survivability(c *vless.Config) int {
-	return SurvivabilityWL(c, nil, false)
-}
-
-// SurvivabilityWL is Survivability with the whitelist datasets: the SNI bonus also applies to
-// the dataset domains, and cidrHit (server IP in a whitelisted network) adds +5. Range -7..+11.
-func SurvivabilityWL(c *vless.Config, w *Whitelist, cidrHit bool) int {
-	s := 0
-	if c.Port == 443 {
-		s += scorePort443
-	} else {
-		s -= scorePort443
-	}
-	switch c.Transport {
-	case "tcp", "raw", "xhttp", "splithttp":
-		s += scoreTransOK
-	case "ws":
-		if c.Security == "tls" && c.Port == 443 {
-			s += scoreTransOK
-		}
-	case "grpc":
-		s += scoreTransBad
-	}
-	sni := SNIOf(c)
-	if w.HasSNI(sni) {
-		s += scoreRUSNI
-	}
-	if JunkSNI(sni) {
-		s += scoreJunkSNI
-	}
-	if cidrHit {
-		s += scoreCIDR
-	}
-	return s
-}
-
-// RUPenalty turns an RU-vantage verdict (TCP connect from probes inside Russia) into a score
-// adjustment. Blocked sinks the config below every unblocked one (Survivability is -7..+6);
-// OK and Unknown add nothing: TCP reachability says nothing about TLS/REALITY DPI.
-func RUPenalty(v ruvantage.Verdict) int {
-	switch v {
-	case ruvantage.Blocked:
-		return scoreRUBlocked
-	case ruvantage.Partial:
-		return scoreRUPartial
-	}
-	return 0
 }
 
 // hostKey identifies the physical server: the IP the validator connected to, else the host.
@@ -214,32 +248,44 @@ func pick(items []ranked, c caps, only func(ranked) bool) []ranked {
 }
 
 // topUp fills a capped selection up to c.max with the entries pick skipped, in rank order,
-// still honouring only and the per-country cap (the host/SNI/ASN caps are what it lifts).
-// The file stays full and the over-cap entries land at its end.
+// still honouring only and the per-country cap. It lifts the caps in two passes: first the
+// SNI/ASN caps (the per-host cap still holds, so the fill stays spread over servers), then
+// the per-host cap too. The file stays full and the over-cap entries land at its end.
 func topUp(items, chosen []ranked, c caps, only func(ranked) bool) []ranked {
 	if c.max > 0 && len(chosen) >= c.max {
 		return chosen
 	}
 	in := make(map[string]bool, len(chosen))
-	cc := map[string]int{}
+	cc, host := map[string]int{}, map[string]int{}
 	for _, it := range chosen {
 		in[it.Key] = true
 		cc[it.CC]++
+		host[hostKey(it)]++
 	}
 	out := chosen
-	for _, it := range items {
-		if c.max > 0 && len(out) >= c.max {
+	for _, perHost := range []int{c.perHost, 0} {
+		for _, it := range items {
+			if c.max > 0 && len(out) >= c.max {
+				return out
+			}
+			if in[it.Key] || (only != nil && !only(it)) {
+				continue
+			}
+			if c.perCountry > 0 && cc[it.CC] >= c.perCountry {
+				continue
+			}
+			hk := hostKey(it)
+			if perHost > 0 && host[hk] >= perHost {
+				continue
+			}
+			out = append(out, it)
+			in[it.Key] = true
+			cc[it.CC]++
+			host[hk]++
+		}
+		if perHost == 0 {
 			break
 		}
-		if in[it.Key] || (only != nil && !only(it)) {
-			continue
-		}
-		if c.perCountry > 0 && cc[it.CC] >= c.perCountry {
-			continue
-		}
-		out = append(out, it)
-		in[it.Key] = true
-		cc[it.CC]++
 	}
 	return out
 }
@@ -257,39 +303,31 @@ func pickRelaxed(items []ranked, c caps, minTotal int, only func(ranked) bool) [
 	return topUp(items, out, c, only)
 }
 
-// isMobile: server IP in a whitelisted network (any port: the IP is what the whitelist gates,
-// and the score already puts 443 first), or port 443 with an RU-whitelist SNI. Any exit
-// country, RU included.
+// isMobile is the mobile.txt rule (any exit country, RU included; the caller drops UA): server
+// IP in an RU whitelist network on any port (whitelist mode gates by destination IP), or port
+// 443 with an RU-whitelist SNI, or an entry of an RU-checked whitelist list (its author tested
+// it inside Russia). Never a server the RU-vantage check found blocked.
 func isMobile(it ranked, w *Whitelist) bool {
-	return it.RUWhitelist || it.CIDR || (it.Port == 443 && w.HasSNI(it.SNI))
+	if it.RU == ruvantage.Blocked {
+		return false
+	}
+	return it.CIDR || it.RUWhitelist || (it.Port == 443 && w.HasSNI(it.SNI))
 }
 
-// cidrFirst returns items with the CIDR-hit entries first, rank order kept inside each group.
-func cidrFirst(items []ranked) []ranked {
+// mobileFirst returns items with the strongest whitelist evidence first (RU-checked whitelist
+// entries and CIDR hits), rank order kept inside each group.
+func mobileFirst(items []ranked) []ranked {
+	strong := func(it ranked) bool { return it.CIDR || it.RUWhitelist }
 	out := make([]ranked, 0, len(items))
 	for _, it := range items {
-		if it.CIDR || it.RUWhitelist {
+		if strong(it) {
 			out = append(out, it)
 		}
 	}
 	for _, it := range items {
-		if !it.CIDR && !it.RUWhitelist {
+		if !strong(it) {
 			out = append(out, it)
 		}
 	}
 	return out
-}
-
-// --- Provenance (kept apart from the pure link heuristic above) ---
-
-// scoreRUChecked rewards configs listed by an upstream that tests them from inside Russia
-// (registry.TagRUChecked). It is real-world evidence, so it weighs as much as a whitelist SNI.
-const scoreRUChecked = 3
-
-// ProvenanceBonus is added to Survivability at publish time.
-func ProvenanceBonus(c Candidate) int {
-	if c.RUChecked {
-		return scoreRUChecked
-	}
-	return 0
 }

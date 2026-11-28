@@ -141,7 +141,7 @@ func TestTransferStageIncompleteRun(t *testing.T) {
 func TestRankTransfer(t *testing.T) {
 	mk := func(key, transfer string, surv int) ranked {
 		c := Candidate{Key: key, Security: "reality", DelayMs: 100, Transfer: transfer}
-		return ranked{Candidate: c, Score: surv + TransferScore(c)}
+		return ranked{Candidate: c, Score: surv + transferDelta(t, transfer)}
 	}
 	items := []ranked{
 		mk("best-but-stalls", TransferFail, 6), // 6-8 = -2

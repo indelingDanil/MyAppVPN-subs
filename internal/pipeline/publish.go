@@ -67,7 +67,7 @@ type ranked struct {
 	Line   string
 }
 
-// Rank orders configs: score desc (Survivability RU-DPI heuristic + TransferScore), then
+// Rank orders configs: score desc (RankScore, survive.go), then
 // reality before tls inside an equal-score bucket, then ok_streak desc, then delay asc
 // (xray delay when known, TCP connect time otherwise), then key for determinism.
 func Rank(items []ranked) {
@@ -155,9 +155,10 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 			res.CIDRHit++
 		}
 		ru := ruVerdict(ruCache, c, ruvantage.DefaultTTL, now)
+		score := RankScore(Signals{Cfg: cfg, Whitelist: opt.Whitelist, CIDR: hit, ASN: asn,
+			RUChecked: c.RUChecked, Transfer: c.Transfer, RU: ru})
 		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key),
-			Score: SurvivabilityWL(cfg, opt.Whitelist, hit) + ProvenanceBonus(c) + ASNScore(asn, sni) + TransferScore(c) + RUPenalty(ru),
-			SNI: sni, CIDR: hit, ASN: asn, ASOrg: org, RU: ru})
+			Score: score, SNI: sni, CIDR: hit, ASN: asn, ASOrg: org, RU: ru})
 	}
 	Rank(items)
 
@@ -183,8 +184,9 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 	for _, it := range main {
 		perCC[it.CC]++
 	}
-	// mobile.txt: whitelist-use list, CIDR-hit first, RU exits included (UA not), per-host cap only.
-	mobile := pick(cidrFirst(items), caps{max: opt.MaxPerFile, perHost: opt.PerHost},
+	// mobile.txt (see isMobile): RU-checked whitelist entries and CIDR hits first, RU exits
+	// included (UA not), RU-vantage blocked never, per-host cap only.
+	mobile := pick(mobileFirst(items), caps{max: opt.MaxPerFile, perHost: opt.PerHost},
 		func(it ranked) bool { return !excludedEverywhere[it.CC] && isMobile(it, opt.Whitelist) })
 	if len(main) < opt.MinTotal {
 		return res, fmt.Errorf("only %d configs for vless.txt (< --min-total %d); refusing to overwrite the published lists", len(main), opt.MinTotal)
@@ -508,7 +510,7 @@ func statsMD(in statsInput) string {
 	fmt.Fprintf(&b, "| published (all.txt) | %d |\n", res.All)
 	fmt.Fprintf(&b, "| vless.txt | %d (reality %d, tls %d) |\n", res.Total, res.Reality, res.TLS)
 	fmt.Fprintf(&b, "| reality.txt | %d |\n", in.realityFile)
-	fmt.Fprintf(&b, "| mobile.txt (whitelist IP, or 443 + whitelist SNI) | %d |\n", res.Mobile)
+	fmt.Fprintf(&b, "| mobile.txt (whitelist IP any port, 443 + whitelist SNI, or RU-checked whitelist list; never RU-blocked) | %d |\n", res.Mobile)
 	fmt.Fprintf(&b, "| server IP in RU whitelist networks | %d |\n", res.CIDRHit)
 	fmt.Fprintf(&b, "| alive (all countries) | %d |\n", in.alive)
 	fmt.Fprintf(&b, "| sources used | %d |\n", in.sources)
@@ -567,7 +569,7 @@ const outputReadme = `# MyAppVPN-subs — output
 Auto-generated branch (force-pushed every run, history is not kept).
 Source code, docs and disclaimer: https://github.com/indelingDanil/MyAppVPN-subs (branch ` + "`main`" + `).
 
-Files: vless.txt / vless.b64 (main list), reality.txt / reality.b64, mobile.txt / mobile.b64 (server IP in an RU-whitelist network, or port 443 + RU-whitelist SNI), by-country/<CC>.txt,
+Files: vless.txt / vless.b64 (main list), reality.txt / reality.b64, mobile.txt / mobile.b64 (server IP in an RU-whitelist network on any port, port 443 + RU-whitelist SNI, or an entry of an RU-checked whitelist list; never one the RU TCP check found blocked), by-country/<CC>.txt,
 all.txt / all.b64 (every alive config, no line cap), meta.json, stats.md.
 
 RU mobile whitelist data (networks, IPs, SNI domains): hxehex/russia-mobile-internet-whitelist

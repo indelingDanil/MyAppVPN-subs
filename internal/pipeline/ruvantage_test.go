@@ -30,14 +30,25 @@ func (f *fakeChecker) Check(_ context.Context, ts []ruvantage.Target) (map[strin
 	return out, ruvantage.RunStats{Requested: len(ts), Checked: len(out)}
 }
 
-func TestRUPenaltyBelowEveryUnblocked(t *testing.T) {
-	best := "vless://" + testUUID + "@h.com:443?security=reality&pbk=k&type=xhttp&sni=ya.ru"
-	worst := "vless://" + testUUID + "@h.com:8443?security=tls&type=grpc&sni=fuck.rkn"
-	if b, w := score(t, best)+RUPenalty(ruvantage.Blocked), score(t, worst)+RUPenalty(ruvantage.Partial); b >= w {
+func TestRUBlockedBelowEveryUnblocked(t *testing.T) {
+	best := Signals{Cfg: mustParse(t, "vless://"+testUUID+"@h.com:443?security=reality&pbk=k&type=xhttp&sni=ya.ru"),
+		CIDR: true, RUChecked: true, Transfer: TransferOK, RU: ruvantage.Blocked}
+	// Hetzner (burned), grpc, odd port, junk SNI, transfer fail, partly blocked.
+	worst := Signals{Cfg: mustParse(t, "vless://"+testUUID+"@h.com:8443?security=tls&type=grpc&serviceName=s&sni=fuck.rkn"),
+		ASN: 24940, Transfer: TransferFail, RU: ruvantage.Partial}
+	if b, w := RankScore(best), RankScore(worst); b >= w {
 		t.Fatalf("blocked best %d must rank below partial worst %d", b, w)
 	}
-	if RUPenalty(ruvantage.OK) != 0 || RUPenalty(ruvantage.Unknown) != 0 {
-		t.Fatal("a pass or no answer must not change the score")
+	if got := RankScore(best) - scoreRUBlocked; got != scoreMax {
+		t.Errorf("best unblocked = %d, want scoreMax %d", got, scoreMax)
+	}
+	base := Signals{Cfg: best.Cfg}
+	for _, v := range []ruvantage.Verdict{ruvantage.OK, ruvantage.Unknown} {
+		s := base
+		s.RU = v
+		if RankScore(s) != RankScore(base) {
+			t.Fatal("a pass or no answer must not change the score")
+		}
 	}
 }
 

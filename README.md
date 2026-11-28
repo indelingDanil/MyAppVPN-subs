@@ -36,10 +36,10 @@ https://cdn.jsdelivr.net/gh/indelingDanil/MyAppVPN-subs@output/vless.txt
 
 | File | Contents |
 |---|---|
-| `vless.txt` / `vless.b64` | Main list: up to 500 servers, ranked by RU-survivability (port 443, tcp/xhttp, RU-whitelist SNI first; grpc, odd ports and fake SNIs last), then REALITY before TLS, at most 2 per server IP, at most 15 REALITY per SNI, at most 40 per network (ASN), at most 40 per country, no RU/UA exits. If these caps leave fewer than 500, the skipped servers fill the rest at the end of the file (the country cap still holds) |
+| `vless.txt` / `vless.b64` | Main list: up to 500 servers, ranked by the RU-survivability score (see [Ranking](#ranking)): server IP in an RU-whitelist network, configs from sources that test inside Russia, a passed 128 KB download, port 443, tcp/xhttp and RU-whitelist SNI first; grpc, odd ports, fake SNIs, often-blocked hosters, failed downloads and servers Russian probes can't reach last. Then REALITY before TLS, at most 2 per server IP, at most 15 REALITY per SNI, at most 40 per network (ASN), at most 40 per country, no RU/UA exits. If these caps leave fewer than 500, the skipped servers fill the rest at the end of the file (the per-IP cap is lifted last, the country cap always holds) |
 | `reality.txt` / `reality.b64` | REALITY only: up to 500 servers, at most 60 per country, no RU/UA exits |
 | `by-country/<CC>.txt` | One file per country (ISO code), up to 500 servers. `RU.txt` exists for whitelist-only networks; `UA` is not published |
-| `mobile.txt` / `mobile.b64` | For Russian mobile networks with SNI/IP whitelists. First, servers whose IP is inside a network from the RU mobile whitelist (any port, 443 first: whitelist mode filters by destination IP, so this matters most); then port-443 servers whose TLS/REALITY SNI is a Russian-whitelist domain (yandex, vk, mail.ru, sber, ozon… plus the community SNI list, see Design notes). At most 2 per server IP, RU exits included (an RU-hosted IP is often the only one a whitelist lets through), no UA |
+| `mobile.txt` / `mobile.b64` | For Russian mobile networks with SNI/IP whitelists. A server gets in if its IP is inside a network from the RU mobile whitelist (any port: whitelist mode filters by destination IP), or it is on port 443 with a TLS/REALITY SNI from the Russian whitelist (yandex, vk, mail.ru, sber, ozon… plus the community SNI list, see Design notes), or it comes from a whitelist list whose author tests it inside Russia (see [Sources](#sources-and-attribution)). Whitelist-IP and RU-tested whitelist servers come first, then the rest by score. Servers no Russian probe could reach are left out. At most 2 per server IP, RU exits included (an RU-hosted IP is often the only one a whitelist lets through), no UA |
 | `all.txt` / `all.b64` | Every server that passed the check, in the same order, no line or per-country limit, RU included, no UA. Can be several MB: meant for clients that handle big lists, not for the app |
 | `meta.json` | Update time, counts (collected / TCP-alive / xray-alive / published, total / reality / tls / per country), sources used, excluded sources with reasons |
 | `stats.md` | The same stats in readable form |
@@ -56,7 +56,7 @@ discover (weekly) → collect → validate → RU check → publish   (every few
 2. **Collect.** The bot downloads all sources in parallel, decodes plain or base64 text and parses `vless://` strictly, without executing anything. It keeps only what the app accepts: `tls` or `reality` security (`none` is dropped), supported transports and flows, and a `pbk` key for REALITY. TLS links with certificate checks turned off (`allowInsecure=1` / `insecure=1`) are dropped too: anyone on the path could MITM them. Duplicates are removed by server identity, ignoring the name and the parameter order. There is no limit on how many configs are kept.
 3. **Validate.** This step checks liveness only, not speed, because the runners sit in US/EU data centers. Each config gets a TCP connect, then a real request through it with [xray-knife](https://github.com/lilendian0x00/xray-knife). Every collected config is checked: the work is split into parallel jobs (shards) of about 3000 configs, up to 20 of them, and the results are merged before publishing. Configs that pass then download a 128 KB file through the proxy (up to 150 per shard, best first): Russian DPI can freeze a connection after ~16–20 KB while a short ping still passes. From US runners this cannot reproduce Russian blocking, but it catches servers that stall or break on real downloads. A config that passes this check ranks much higher, one that fails ranks much lower (it is not dropped). Configs that stay alive across many runs rank higher. A config that fails 3 checks in a row is re-checked only once a day until it passes again (configs from RU-checked sources are always checked).
 4. **RU check.** The US runners can't see Russian IP blocking, so before publishing the bot asks probes inside Russia ([Globalping](https://globalping.io), home-ISP probes) whether they can open a TCP connection to the best-ranked server IP:ports. Each run checks up to 100 endpoints that have no result from the last 24 hours. This is a TCP check only: it can't see TLS/REALITY DPI or mobile whitelists, so a pass proves little. It is used only to push servers down: when no Russian probe can connect, the server drops to the bottom of the lists (it stays in them). Only the server IP and port are sent, nothing else from the config. If the check fails or hits the rate limit, the run goes on without it.
-5. **Publish.** Ranking puts the RU-survivability score first (configs from RU-checked sources get a bonus), then REALITY before TLS, then stability, then delay. The country comes from the egress IP, with GeoLite2 as a fallback. The files are checked against the app's format before the push.
+5. **Publish.** Ranking puts the RU-survivability score first (see [Ranking](#ranking)), then REALITY before TLS, then stability, then delay. The country comes from the egress IP, with GeoLite2 as a fallback. The files are checked against the app's format before the push.
 
 `collect.yml` is scheduled every 3 hours, but GitHub often runs scheduled jobs late or skips them, so in practice the list updates every few hours. The "list updated" badge at the top shows the last update.
 
@@ -69,6 +69,25 @@ These rules apply to pinned sources too.
 - **Failing (3 failed downloads in a row: timeouts, 5xx).** The source rests for 6 hours, then 12, 24, at most 48 between retries; the first successful download brings it back. If the source has mirrors, they are tried before a download counts as failed.
 - Non-pinned sources are dropped from the registry when they stay deleted, stay stale for over 30 days, or keep failing or returning no configs.
 - Every exclusion and its reason is listed in `stats.md` and `meta.json`.
+
+## Ranking
+
+Every alive config gets one score (`RankScore` in `internal/pipeline/survive.go`). The lists are sorted by it, then REALITY before TLS, then stability, then delay. A weight only moves a config up or down; nothing is dropped for its score. Missing data (no whitelist files, no ASN database, not download-tested, not RU-checked) adds 0.
+
+| Signal | Weight | Data |
+|---|---|---|
+| Port 443 / any other port | +2 / −2 | link |
+| tcp, raw, xhttp, splithttp (ws only with TLS on 443) | +1 | link |
+| grpc | −2 | link |
+| SNI in the RU whitelist (built-in + community list) | +3 | link, `whitelist.txt` |
+| Fake SNI (a label `rkn`, a non-public TLD) | −3 | link |
+| Server IP in an RU mobile whitelist network | +5 | `cidrwhitelist.txt`, `ipwhitelist.txt` |
+| Listed by a source that tests inside Russia | +3 | `registry/pinned.txt` tag `ru-checked` |
+| Hoster often blocked from Russia (high / lower confidence) | −2 / −1 | GeoLite2-ASN |
+| Big-brand SNI on a server outside that brand's network | −1 | GeoLite2-ASN |
+| 128 KB download through the proxy passed / failed | +4 / −8 | validate (US runners) |
+| Some Russian probes could not connect | −1 | RU check |
+| No Russian probe could connect | −38 | RU check: below every reachable server |
 
 ## Add a source
 

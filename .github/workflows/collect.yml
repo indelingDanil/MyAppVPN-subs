@@ -179,6 +179,7 @@ jobs:
           fi
 
       - name: Download GeoLite2-ASN
+        continue-on-error: true
         run: |
           if curl -fsSL --retry 3 --max-time 120 -o GeoLite2-ASN.mmdb "$ASN_MMDB_URL"; then
             ls -la GeoLite2-ASN.mmdb
@@ -195,6 +196,7 @@ jobs:
       # fails is just skipped by publish (no CIDR tagging / built-in SNI list only).
       - name: Download RU mobile whitelist (CIDR / IP / SNI)
         continue-on-error: true
+        timeout-minutes: 5
         env:
           WL_MAIN: https://raw.githubusercontent.com/hxehex/russia-mobile-internet-whitelist/main
           WL_MIRROR: https://raw.githubusercontent.com/kort0881/russia-whitelist/main/data/upstream
@@ -221,7 +223,7 @@ jobs:
         run: |
           MAX=100   # x2 probes = 200 of the 250 anonymous tests/hour
           [ -n "$GLOBALPING_TOKEN" ] && MAX=200
-          ./subs rucheck --dir work --max "$MAX" --budget 8m \
+          ./subs rucheck --dir work --whitelist wl --max "$MAX" --budget 8m \
             || echo "::warning::RU vantage check failed; publishing with cached RU results only"
 
       - name: Publish
@@ -247,7 +249,7 @@ jobs:
         continue-on-error: true
         run: |
           cd out
-          for f in vless.txt vless.b64 reality.txt reality.b64 all.txt all.b64 all-*.txt all-*.b64 meta.json stats.md by-country/*.txt; do
+          for f in vless.txt vless.b64 reality.txt reality.b64 mobile.txt mobile.b64 all.txt all.b64 all-*.txt all-*.b64 meta.json stats.md by-country/*.txt; do
             [ -f "$f" ] || continue
             if [ -f "../prev/$f" ] && cmp -s "$f" "../prev/$f"; then continue; fi
             # jsDelivr does not serve GitHub files over 20 MB: nothing to purge

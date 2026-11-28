@@ -1,6 +1,6 @@
 package pipeline
 
-// ASN awareness (see ASNScore): on Russian networks whole hoster networks get blocked or hit
+// ASN awareness (see RankScore): on Russian networks whole hoster networks get blocked or hit
 // by the TSPU "freeze" (a TLS connection to a datacenter IP stalls after ~16-20 KB), and a
 // REALITY server on a random VPS that borrows a big foreign brand's SNI is a mismatch DPI can
 // spot. Both only demote (never drop) a config. Sources: RU forum reports, 2025-2026.
@@ -56,34 +56,6 @@ var BrandSNIs = []BrandSNI{
 	{[]string{"yahoo.com"}, []uint{10310, 36646, 36647, 26101, 34010}},
 	{[]string{"amazon.com"}, []uint{16509, 14618}},
 	{[]string{"samsung.com"}, append([]uint{6619, 9644}, akamai...)}, // own ASNs: lower confidence, mostly served by Akamai
-}
-
-// ASN score weights (added to Survivability).
-const (
-	scoreBurnedHigh    = -2 // BurnedHosters, High
-	scoreBurnedLow     = -1 // BurnedHosters, lower confidence
-	scoreBrandMismatch = -1 // brand SNI on an ASN that is not the brand's
-)
-
-// ASNScore is the ASN part of the survivability score for a server in asn (0 = unknown) with
-// server name sni: a burned hoster -2 (lower confidence -1), a big-brand SNI on a non-brand
-// ASN -1. Unknown ASN scores 0.
-func ASNScore(asn uint, sni string) int {
-	if asn == 0 {
-		return 0
-	}
-	s := 0
-	if h, ok := BurnedHosters[asn]; ok {
-		if h.High {
-			s += scoreBurnedHigh
-		} else {
-			s += scoreBurnedLow
-		}
-	}
-	if BrandMismatch(asn, sni) {
-		s += scoreBrandMismatch
-	}
-	return s
 }
 
 // BrandMismatch reports whether sni belongs to a BrandSNIs brand while asn (known) is not one

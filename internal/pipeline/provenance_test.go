@@ -39,9 +39,10 @@ func TestHistoryFailStreakResting(t *testing.T) {
 	}
 }
 
-func TestProvenanceBonusAndMobile(t *testing.T) {
-	if ProvenanceBonus(Candidate{RUChecked: true}) != scoreRUChecked || ProvenanceBonus(Candidate{}) != 0 {
-		t.Fatal("ProvenanceBonus")
+func TestRUCheckedBonusAndMobile(t *testing.T) {
+	cfg := mustParse(t, "vless://"+testUUID+"@h.com:443?security=reality&pbk=k&sni=www.apple.com")
+	if RankScore(Signals{Cfg: cfg, RUChecked: true})-RankScore(Signals{Cfg: cfg}) != scoreRUChecked {
+		t.Fatal("RU-checked bonus")
 	}
 	dir := t.TempDir()
 	mk := func(key, host, port, q string) Candidate {

@@ -22,10 +22,11 @@ func RUStatsPath(dir string) string { return filepath.Join(dir, "ruvantage.json"
 
 // RUCheckOptions tune the optional RU-vantage stage.
 type RUCheckOptions struct {
-	Max     int           // check at most this many uncached IP:ports per run (best-ranked first)
-	TTL     time.Duration // cached results younger than this are not re-checked
-	Budget  time.Duration // wall-clock limit for the whole stage
-	Checker ruvantage.Checker
+	Max       int           // check at most this many uncached IP:ports per run (best-ranked first)
+	TTL       time.Duration // cached results younger than this are not re-checked
+	Budget    time.Duration // wall-clock limit for the whole stage
+	Checker   ruvantage.Checker
+	Whitelist *Whitelist // optional: rank like publish (CIDR hit, dataset SNI); nil = built-in SNI only
 }
 
 // RUCheckStats is written to RUStatsPath.
@@ -82,7 +83,8 @@ func RUCheck(ctx context.Context, dir string, opt RUCheckOptions, now time.Time)
 	cache.Expire(opt.TTL, now)
 	st.Cached = len(cache)
 
-	// Same order publish will use (country from the egress report only; no mmdb needed).
+	// Same order publish will use, minus the ASN signals (country from the egress report only;
+	// no mmdb needed).
 	var items []ranked
 	for _, c := range alive {
 		cfg, err := vless.Parse(c.URI)
@@ -94,7 +96,8 @@ func RUCheck(ctx context.Context, dir string, opt RUCheckOptions, now time.Time)
 			continue // never in the main lists
 		}
 		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key),
-			Score: Survivability(cfg) + RUPenalty(ruVerdict(cache, c, opt.TTL, now))})
+			Score: RankScore(Signals{Cfg: cfg, Whitelist: opt.Whitelist, CIDR: opt.Whitelist.HasIP(serverIP(c)),
+				RUChecked: c.RUChecked, Transfer: c.Transfer, RU: ruVerdict(cache, c, opt.TTL, now)})})
 	}
 	Rank(items)
 	var targets []ruvantage.Target

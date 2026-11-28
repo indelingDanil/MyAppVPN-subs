@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/indelingDanil/MyAppVPN-subs/internal/ruvantage"
 	"github.com/indelingDanil/MyAppVPN-subs/internal/vless"
 )
 
@@ -19,10 +20,10 @@ func score(t *testing.T, uri string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Survivability(c)
+	return RankScore(Signals{Cfg: c})
 }
 
-func TestSurvivability(t *testing.T) {
+func TestRankScoreLink(t *testing.T) {
 	base := "vless://" + testUUID + "@h.com:"
 	cases := []struct {
 		uri  string
@@ -241,10 +242,10 @@ func testWhitelist(t *testing.T, cidrs, domains string) *Whitelist {
 	return w
 }
 
-func TestSurvivabilityWL(t *testing.T) {
+func TestRankScoreWhitelist(t *testing.T) {
 	w := testWhitelist(t, "", "st.example-cdn.ru\n")
 	sc := func(uri string, hit bool) int {
-		return SurvivabilityWL(mustParse(t, uri), w, hit)
+		return RankScore(Signals{Cfg: mustParse(t, uri), Whitelist: w, CIDR: hit})
 	}
 	base := "vless://" + testUUID + "@h.com:"
 	if got := sc(base+"443?security=reality&pbk=k&sni=www.apple.com", true); got != 8 {
@@ -260,8 +261,8 @@ func TestSurvivabilityWL(t *testing.T) {
 	if sc(base+"443?security=reality&pbk=k&sni=www.apple.com", true) <= sc(base+"443?security=reality&pbk=k&sni=ya.ru", false) {
 		t.Error("CIDR hit must rank above a whitelist SNI")
 	}
-	if Survivability(mustParse(t, base+"443?security=reality&pbk=k&sni=a.st.example-cdn.ru")) != 3 {
-		t.Error("Survivability (no data) must ignore dataset domains")
+	if RankScore(Signals{Cfg: mustParse(t, base+"443?security=reality&pbk=k&sni=a.st.example-cdn.ru")}) != 3 {
+		t.Error("no whitelist data: dataset domains must not count")
 	}
 }
 
@@ -320,5 +321,122 @@ func TestPublishMobileCIDR(t *testing.T) {
 	opt.Whitelist = nil
 	if res, err = Publish(dir, opt, time.Now()); err != nil || res.Mobile != 1 || res.CIDRHit != 0 {
 		t.Errorf("no whitelist: mobile=%d cidr=%d err=%v", res.Mobile, res.CIDRHit, err)
+	}
+}
+
+// asnPart is what the ASN signals add to RankScore for a config with server name sni.
+func asnPart(t *testing.T, asn uint, sni string) int {
+	t.Helper()
+	cfg := mustParse(t, "vless://"+testUUID+"@h.com:443?security=reality&pbk=k&sni="+sni)
+	return RankScore(Signals{Cfg: cfg, ASN: asn}) - RankScore(Signals{Cfg: cfg})
+}
+
+// transferDelta is what a transfer verdict adds to RankScore.
+func transferDelta(t *testing.T, verdict string) int {
+	t.Helper()
+	cfg := mustParse(t, "vless://"+testUUID+"@h.com:443?security=reality&pbk=k&sni=a.com")
+	return RankScore(Signals{Cfg: cfg, Transfer: verdict}) - RankScore(Signals{Cfg: cfg})
+}
+
+// Every signal enters RankScore with exactly its named weight.
+func TestRankScoreWeights(t *testing.T) {
+	w := testWhitelist(t, "", "")
+	cfg := mustParse(t, "vless://"+testUUID+"@h.com:443?security=reality&pbk=k&sni=a.com")
+	base := Signals{Cfg: cfg, Whitelist: w}
+	cases := []struct {
+		name string
+		mod  func(*Signals)
+		want int
+	}{
+		{"cidr", func(s *Signals) { s.CIDR = true }, scoreCIDR},
+		{"ru-checked", func(s *Signals) { s.RUChecked = true }, scoreRUChecked},
+		{"burned high", func(s *Signals) { s.ASN = 24940 }, scoreBurnedHigh},
+		{"burned low", func(s *Signals) { s.ASN = 31898 }, scoreBurnedLow},
+		{"transfer ok", func(s *Signals) { s.Transfer = TransferOK }, scoreTransferOK},
+		{"transfer fail", func(s *Signals) { s.Transfer = TransferFail }, scoreTransferFail},
+		{"ru partial", func(s *Signals) { s.RU = ruvantage.Partial }, scoreRUPartial},
+		{"ru blocked", func(s *Signals) { s.RU = ruvantage.Blocked }, scoreRUBlocked},
+	}
+	for _, c := range cases {
+		s := base
+		c.mod(&s)
+		if got := RankScore(s) - RankScore(base); got != c.want {
+			t.Errorf("%s: +%d want %d", c.name, got, c.want)
+		}
+	}
+	if scoreMax != 18 || scoreMin != -19 || scoreRUBlocked != -38 {
+		t.Errorf("weight table changed (max %d, min %d, blocked %d): update survive.go and README", scoreMax, scoreMin, scoreRUBlocked)
+	}
+}
+
+// mobile.txt: CIDR hit on any port, 443 + whitelist SNI, RU-checked whitelist entry; never
+// RU-blocked; strong evidence (CIDR / RU-checked whitelist) first, then rank order.
+func TestMobileRule(t *testing.T) {
+	mk := func(key string, port int, sni string, cidr, ruwl bool, ru ruvantage.Verdict) ranked {
+		r := rk(key, key+".com", sni, "reality")
+		r.Port, r.CIDR, r.RUWhitelist, r.RU = port, cidr, ruwl, ru
+		return r
+	}
+	items := []ranked{ // rank order
+		mk("sni443", 443, "ya.ru", false, false, ruvantage.Unknown),
+		mk("sni8443", 8443, "ya.ru", false, false, ruvantage.Unknown), // whitelist SNI off 443: no
+		mk("plain", 443, "a.com", false, false, ruvantage.Unknown),    // no evidence: no
+		mk("cidr8443", 8443, "a.com", true, false, ruvantage.OK),
+		mk("ruwl", 2053, "a.com", false, true, ruvantage.Unknown),
+		mk("cidr-blocked", 443, "ya.ru", true, false, ruvantage.Blocked), // blocked: never
+		mk("sni-partial", 443, "vk.com", false, false, ruvantage.Partial),
+	}
+	got := pick(mobileFirst(items), caps{perHost: 2}, func(it ranked) bool { return isMobile(it, nil) })
+	var keys []string
+	for _, it := range got {
+		keys = append(keys, it.Key)
+	}
+	if want := "cidr8443 ruwl sni443 sni-partial"; strings.Join(keys, " ") != want {
+		t.Fatalf("mobile = %s, want %s", strings.Join(keys, " "), want)
+	}
+}
+
+// All caps at once: per-host, per-SNI (REALITY), per-ASN and per-country, then the two-step
+// top-up (SNI/ASN lifted first, per-host last) that keeps the file full.
+func TestCapsTogether(t *testing.T) {
+	mk := func(key, host, sni, cc string, asn uint) ranked {
+		r := rk(key, host, sni, "reality")
+		r.CC, r.ASN = cc, asn
+		return r
+	}
+	items := []ranked{
+		mk("h1a", "h1", "s1", "DE", 1), mk("h1b", "h1", "s2", "DE", 2), mk("h1c", "h1", "s3", "DE", 3), // host cap 2
+		mk("s1b", "h2", "s1", "DE", 4), // SNI cap 1: s1 used
+		mk("a1b", "h3", "s4", "DE", 1), // ASN cap 1: asn 1 used
+		mk("nl1", "h4", "s5", "NL", 5),
+		mk("nl2", "h5", "s6", "NL", 6),
+		mk("fi1", "h6", "s7", "FI", 7),
+	}
+	c := caps{max: 6, perCountry: 3, perHost: 2, perSNI: 1, perASN: 1}
+	got := pick(items, c, nil)
+	keys := func(rs []ranked) string {
+		var k []string
+		for _, r := range rs {
+			k = append(k, r.Key)
+		}
+		return strings.Join(k, " ")
+	}
+	if want := "h1a h1b nl1 nl2 fi1"; keys(got) != want {
+		t.Fatalf("pick = %s, want %s", keys(got), want)
+	}
+	// minTotal 0: no relax pass; the top-up first lifts SNI/ASN with the host cap still on:
+	// DE has 2 of 3, so the next DE entry that is not a third on h1 (s1b) fills the file.
+	if got := pickRelaxed(items, c, 0, nil); keys(got) != "h1a h1b nl1 nl2 fi1 s1b" {
+		t.Fatalf("pickRelaxed = %s", keys(got))
+	}
+	// Only h1 is left: the second top-up step lifts the host cap too (country cap still holds).
+	c2 := caps{max: 4, perCountry: 3, perHost: 2}
+	h1 := []ranked{mk("x1", "h1", "s1", "DE", 1), mk("x2", "h1", "s2", "DE", 1), mk("x3", "h1", "s3", "DE", 1), mk("x4", "h1", "s4", "DE", 1)}
+	if got := pickRelaxed(h1, c2, 0, nil); keys(got) != "x1 x2 x3" {
+		t.Fatalf("host-cap top-up = %s, want x1 x2 x3 (country cap 3)", keys(got))
+	}
+	// Relax pass: fewer than minTotal under the caps → host/SNI/ASN caps dropped up front.
+	if got := pickRelaxed(h1, caps{max: 4, perHost: 1, perSNI: 1, perASN: 1}, 3, nil); keys(got) != "x1 x2 x3 x4" {
+		t.Fatalf("relaxed = %s", keys(got))
 	}
 }
