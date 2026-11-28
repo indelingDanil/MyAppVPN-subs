@@ -105,6 +105,17 @@ func TestAppFilter(t *testing.T) {
 		"security=tls&security=none":                        false, // last duplicate wins
 		"security=none&security=tls":                        true,
 		"security=reality&pbk=k&sid=&spx=%2F&fp=unknownfp1": true, // unknown fp is not a reject
+		// certificate checks off → MITM-able TLS, never published
+		"security=tls&allowInsecure=1":                 false,
+		"security=tls&allowInsecure=true":              false,
+		"security=tls&AllowInsecure=TRUE":              false,
+		"security=tls&insecure=1":                      false,
+		"security=tls&allow_insecure=1":                false,
+		"security=tls&allowInsecure=0":                 true,
+		"security=tls&allowInsecure=false":             true,
+		"security=tls&allowInsecure=":                  true,
+		"security=reality&pbk=k&allowInsecure=1":       true, // REALITY ignores the flag
+		"security=tls&allowInsecure=1&allowInsecure=0": true, // last duplicate wins
 	}
 	for q, want := range cases {
 		c, err := Parse(base + q)

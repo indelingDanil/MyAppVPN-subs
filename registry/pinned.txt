@@ -1,9 +1,19 @@
 # Always-included sources. Never pruned. One URL per line; '#' starts a comment.
 # Add a source with a pull request (see README). Raw file URLs only.
+#
+# Optional words after the URL (see internal/registry/pin.go):
+#   ru-checked      the upstream tests its configs from a server inside Russia: rank bonus
+#   whitelist       an RU mobile-whitelist list; with ru-checked, entries go to mobile.txt
+#   mirror=<url>    same file on another host, tried in order when the URL fails
 https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt
-https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt
-https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt
-https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt
+# igareck/vpn-configs-for-russia (GPL-3.0): every list is re-tested from a server in Russia
+# every 2-4 h. Mirrors: GitLab, Codeberg (synced with GitHub by the author).
+https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS.txt ru-checked mirror=https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS.txt mirror=https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_VLESS_RUS.txt
+https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/BLACK_VLESS_RUS_mobile.txt ru-checked mirror=https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/BLACK_VLESS_RUS_mobile.txt mirror=https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/BLACK_VLESS_RUS_mobile.txt
+https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/Vless-Reality-White-Lists-Rus-Mobile.txt ru-checked whitelist mirror=https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/Vless-Reality-White-Lists-Rus-Mobile.txt mirror=https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/Vless-Reality-White-Lists-Rus-Mobile.txt
+https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-all.txt ru-checked whitelist mirror=https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/WHITE-CIDR-RU-all.txt mirror=https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/WHITE-CIDR-RU-all.txt
+https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-CIDR-RU-checked.txt ru-checked whitelist mirror=https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/WHITE-CIDR-RU-checked.txt mirror=https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/WHITE-CIDR-RU-checked.txt
+https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/WHITE-SNI-RU-all.txt ru-checked whitelist mirror=https://gitlab.com/igareck/vpn-configs-for-russia/-/raw/main/WHITE-SNI-RU-all.txt mirror=https://codeberg.org/igareck/vpn-configs-for-russia/raw/branch/main/WHITE-SNI-RU-all.txt
 # RU whitelist / SNI-bypass lists (checked 2026-11-21: updated daily, mostly REALITY).
 # US/EU runners can't reach many of these, so they only survive validation if pinned.
 https://raw.githubusercontent.com/aneek0/goida-vpn-configs/main/githubmirror/26.txt

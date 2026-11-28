@@ -9,6 +9,8 @@
 //     "none", but this repo never publishes unencrypted configs
 //   - flow (case-sensitive) ∈ {"", xtls-rprx-vision, xtls-rprx-vision-udp443}
 //   - reality requires a non-empty `pbk`
+//   - tls with certificate checks off (allowInsecure/insecure = 1/true) is never published
+//     (the app accepts it; we don't, see InsecureTLS)
 //
 // Query parsing intentionally copies the app: keys are taken verbatim, values are
 // percent-decoded once (lenient, '+' is NOT a space), the last duplicate key wins.
@@ -122,7 +124,27 @@ func (c *Config) AppAccepts() bool {
 	if c.Security == "reality" && strings.TrimSpace(c.Params["pbk"]) == "" {
 		return false
 	}
+	if c.Security == "tls" && c.InsecureTLS() {
+		return false
+	}
 	return true
+}
+
+// InsecureTLS reports whether the link turns off certificate verification
+// (allowInsecure / insecure / allow_insecure = 1 or true, key and value case-insensitive).
+// Such a TLS config can be MITM-ed by anyone on the path, so we never publish it. REALITY
+// ignores the flag (it authenticates with pbk), so it is only checked for security=tls.
+func (c *Config) InsecureTLS() bool {
+	for k, v := range c.Params {
+		switch strings.ToLower(k) {
+		case "allowinsecure", "insecure", "allow_insecure":
+			switch strings.ToLower(strings.TrimSpace(v)) {
+			case "1", "true", "yes", "on":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // PublicHost reports whether the host is something worth dialing: a domain name or a
