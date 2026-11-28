@@ -51,12 +51,12 @@ type ranked struct {
 	Candidate
 	CC     string
 	Streak int
-	Score  int    // Survivability (RU-DPI heuristic)
+	Score  int    // Survivability (RU-DPI heuristic) + TransferScore
 	SNI    string // lowercased TLS/REALITY server name
 	Line   string
 }
 
-// Rank orders configs: survivability score desc (RU-DPI heuristic, see Survivability), then
+// Rank orders configs: score desc (Survivability RU-DPI heuristic + TransferScore), then
 // reality before tls inside an equal-score bucket, then ok_streak desc, then delay asc
 // (xray delay when known, TCP connect time otherwise), then key for determinism.
 func Rank(items []ranked) {
@@ -123,7 +123,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 			cc = db.Country(c.Host) // literal IP hosts
 		}
 		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key),
-			Score: Survivability(cfg), SNI: SNIOf(cfg)})
+			Score: Survivability(cfg) + TransferScore(c), SNI: SNIOf(cfg)})
 	}
 	Rank(items)
 
@@ -224,6 +224,9 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 			counts["xray_tested"], counts["xray_alive"] = nil, nil
 		} else {
 			counts["xray_tested"], counts["xray_alive"] = vst.XrayTested, vst.Alive
+		}
+		if vst.TransferTested > 0 {
+			counts["transfer_tested"], counts["transfer_ok"] = vst.TransferTested, vst.TransferOK
 		}
 	}
 	files := map[string]int{
@@ -418,6 +421,9 @@ func statsMD(in statsInput) string {
 			fmt.Fprintf(&b, "| xray-alive | skipped (TCP only) |\n")
 		} else {
 			fmt.Fprintf(&b, "| xray-alive | %d of %d tested |\n", in.vst.Alive, in.vst.XrayTested)
+		}
+		if in.vst.TransferTested > 0 {
+			fmt.Fprintf(&b, "| transfer check ok | %d of %d tested |\n", in.vst.TransferOK, in.vst.TransferTested)
 		}
 	}
 	fmt.Fprintf(&b, "| published (all.txt) | %d |\n", res.All)

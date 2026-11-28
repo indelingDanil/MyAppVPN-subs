@@ -33,7 +33,17 @@ type Candidate struct {
 	DelayMs int    `json:"delay_ms,omitempty"` // xray-knife real delay (0 when skipped)
 	ExitIP  string `json:"exit_ip,omitempty"`  // egress IP reported by xray-knife, if any
 	ExitCC  string `json:"exit_cc,omitempty"`  // egress country reported by xray-knife, if any
+
+	// filled by the validate transfer stage (empty = not transfer-tested)
+	Transfer string  `json:"transfer,omitempty"`  // TransferOK / TransferFail
+	DownMbps float64 `json:"down_mbps,omitempty"` // download throughput of the transfer check
 }
+
+// Transfer check verdicts (Candidate.Transfer).
+const (
+	TransferOK   = "ok"   // the whole TransferKB came through the proxy within the window
+	TransferFail = "fail" // stalled, errored or failed the probe before the whole body arrived
+)
 
 // Paths.
 func StateDir(dir string) string         { return filepath.Join(dir, "state") }
