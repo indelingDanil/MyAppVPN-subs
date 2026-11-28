@@ -23,12 +23,14 @@ type PublishOptions struct {
 	PerCountry        int // cap per country in vless.txt
 	PerCountryReality int // cap per country in reality.txt
 	MinTotal          int
+	PerHost           int // max entries per server IP/host in vless.txt, reality.txt, mobile.txt (0 = unlimited)
+	PerSNI            int // max REALITY entries per SNI in vless.txt, reality.txt (0 = unlimited)
 	SourcesUsed       int
 }
 
 // PublishResult summarises a publish run.
 type PublishResult struct {
-	Total, Reality, TLS, RealityFile int
+	Total, Reality, TLS, RealityFile, Mobile int
 	ByCountry                        map[string]int
 	All                              int      // lines in all.txt (all parts)
 	AllFiles                         []string // all.txt, or all-1.txt, all-2.txt…
@@ -49,14 +51,20 @@ type ranked struct {
 	Candidate
 	CC     string
 	Streak int
+	Score  int    // Survivability (RU-DPI heuristic)
+	SNI    string // lowercased TLS/REALITY server name
 	Line   string
 }
 
-// Rank orders configs: reality before tls, then ok_streak desc, then delay asc
+// Rank orders configs: survivability score desc (RU-DPI heuristic, see Survivability), then
+// reality before tls inside an equal-score bucket, then ok_streak desc, then delay asc
 // (xray delay when known, TCP connect time otherwise), then key for determinism.
 func Rank(items []ranked) {
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
+		if a.Score != b.Score {
+			return a.Score > b.Score
+		}
 		if (a.Security == "reality") != (b.Security == "reality") {
 			return a.Security == "reality"
 		}
@@ -114,7 +122,8 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		if cc == geo.Unknown {
 			cc = db.Country(c.Host) // literal IP hosts
 		}
-		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key)})
+		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key),
+			Score: Survivability(cfg), SNI: SNIOf(cfg)})
 	}
 	Rank(items)
 
@@ -126,25 +135,23 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		items[i].Line = cfg.WithRemark(geo.Remark(items[i].CC, items[i].Security, counters[items[i].Security]))
 	}
 
-	var main, reality []ranked
-	perCC, perCCR := map[string]int{}, map[string]int{}
 	byCountry := map[string][]ranked{}
 	for _, it := range items {
 		if !excludedEverywhere[it.CC] && len(byCountry[it.CC]) < opt.MaxPerFile {
 			byCountry[it.CC] = append(byCountry[it.CC], it)
 		}
-		if excludedMain[it.CC] {
-			continue
-		}
-		if len(main) < opt.MaxPerFile && perCC[it.CC] < opt.PerCountry {
-			main = append(main, it)
-			perCC[it.CC]++
-		}
-		if it.Security == "reality" && len(reality) < opt.MaxPerFile && perCCR[it.CC] < opt.PerCountryReality {
-			reality = append(reality, it)
-			perCCR[it.CC]++
-		}
 	}
+	notExcluded := func(it ranked) bool { return !excludedMain[it.CC] }
+	main := pickRelaxed(items, caps{max: opt.MaxPerFile, perCountry: opt.PerCountry, perHost: opt.PerHost, perSNI: opt.PerSNI}, opt.MinTotal, notExcluded)
+	reality := pickRelaxed(items, caps{max: opt.MaxPerFile, perCountry: opt.PerCountryReality, perHost: opt.PerHost, perSNI: opt.PerSNI}, opt.MinTotal,
+		func(it ranked) bool { return notExcluded(it) && it.Security == "reality" })
+	perCC := map[string]int{}
+	for _, it := range main {
+		perCC[it.CC]++
+	}
+	// mobile.txt: whitelist-use list, RU exits included (UA not), per-host cap only.
+	mobile := pick(items, caps{max: opt.MaxPerFile, perHost: opt.PerHost},
+		func(it ranked) bool { return !excludedEverywhere[it.CC] && isMobile(it) })
 	if len(main) < opt.MinTotal {
 		return res, fmt.Errorf("only %d configs for vless.txt (< --min-total %d); refusing to overwrite the published lists", len(main), opt.MinTotal)
 	}
@@ -160,6 +167,9 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		return res, err
 	}
 	if err := writeList(out, "reality", reality); err != nil {
+		return res, err
+	}
+	if err := writeList(out, "mobile", mobile); err != nil {
 		return res, err
 	}
 	// all.txt: every alive config the bot publishes anywhere (all countries except UA), same
@@ -191,7 +201,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 			res.TLS++
 		}
 	}
-	res.Total, res.RealityFile = len(main), len(reality)
+	res.Total, res.RealityFile, res.Mobile = len(main), len(reality), len(mobile)
 
 	excluded := readExcluded(dir)
 	sourcesUsed := opt.SourcesUsed
@@ -204,6 +214,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		"tls":        res.TLS,
 		"by_country": res.ByCountry,
 		"published":  res.All,
+		"mobile":     res.Mobile,
 	}
 	vst, haveVST := readValidateStats(dir)
 	if haveVST {
@@ -218,6 +229,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 	files := map[string]int{
 		"vless.txt":   len(main),
 		"reality.txt": len(reality),
+		"mobile.txt":  len(mobile),
 	}
 	if len(res.AllFiles) == 1 {
 		files["all.txt"] = res.All
@@ -287,7 +299,11 @@ func writeList(out, name string, list []ranked) error {
 	for len(ls) > 0 && base64.StdEncoding.EncodedLen(len(strings.Join(ls, "\n"))+1) > MaxFileBytes {
 		ls = ls[:len(ls)-1]
 	}
-	enc := base64.StdEncoding.EncodeToString([]byte(strings.Join(ls, "\n") + "\n"))
+	body := strings.Join(ls, "\n")
+	if body != "" {
+		body += "\n" // an empty list stays empty so the .b64 still decodes to its .txt
+	}
+	enc := base64.StdEncoding.EncodeToString([]byte(body))
 	return os.WriteFile(filepath.Join(out, name+".b64"), []byte(enc+"\n"), 0o644)
 }
 
@@ -407,6 +423,7 @@ func statsMD(in statsInput) string {
 	fmt.Fprintf(&b, "| published (all.txt) | %d |\n", res.All)
 	fmt.Fprintf(&b, "| vless.txt | %d (reality %d, tls %d) |\n", res.Total, res.Reality, res.TLS)
 	fmt.Fprintf(&b, "| reality.txt | %d |\n", in.realityFile)
+	fmt.Fprintf(&b, "| mobile.txt (443 + RU-whitelist SNI) | %d |\n", res.Mobile)
 	fmt.Fprintf(&b, "| alive (all countries) | %d |\n", in.alive)
 	fmt.Fprintf(&b, "| sources used | %d |\n", in.sources)
 	if in.haveVST && in.vst.Shards > 1 {
@@ -447,6 +464,6 @@ const outputReadme = `# MyAppVPN-subs — output
 Auto-generated branch (force-pushed every run, history is not kept).
 Source code, docs and disclaimer: https://github.com/indelingDanil/MyAppVPN-subs (branch ` + "`main`" + `).
 
-Files: vless.txt / vless.b64 (main list), reality.txt / reality.b64, by-country/<CC>.txt,
+Files: vless.txt / vless.b64 (main list), reality.txt / reality.b64, mobile.txt / mobile.b64 (port 443 + RU-whitelist SNI), by-country/<CC>.txt,
 all.txt / all.b64 (every alive config, no line cap), meta.json, stats.md.
 `

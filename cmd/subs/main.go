@@ -186,6 +186,8 @@ func runPublish(args []string, now time.Time) error {
 	fs.IntVar(&opt.MaxPerFile, "max-lines", 500, "max lines per file")
 	fs.IntVar(&opt.PerCountry, "per-country", 40, "max configs per country in vless.txt")
 	fs.IntVar(&opt.PerCountryReality, "per-country-reality", 60, "max configs per country in reality.txt")
+	fs.IntVar(&opt.PerHost, "per-host", 2, "max configs per server IP/host in vless.txt, reality.txt, mobile.txt (0 = unlimited)")
+	fs.IntVar(&opt.PerSNI, "per-sni", 15, "max REALITY configs per SNI in vless.txt, reality.txt (0 = unlimited)")
 	fs.IntVar(&opt.MinTotal, "min-total", 20, "refuse to publish when fewer configs survive (keeps the previous output)")
 	fs.IntVar(&opt.SourcesUsed, "sources-used", -1, "override meta.json sources_used (default: from state)")
 	_ = fs.Parse(args)
@@ -196,7 +198,7 @@ func runPublish(args []string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	log.Printf("publish: vless.txt=%d (reality=%d tls=%d) reality.txt=%d countries=%d → %s",
-		res.Total, res.Reality, res.TLS, res.RealityFile, len(res.ByCountry), opt.OutDir)
+	log.Printf("publish: vless.txt=%d (reality=%d tls=%d) reality.txt=%d mobile.txt=%d countries=%d → %s",
+		res.Total, res.Reality, res.TLS, res.RealityFile, res.Mobile, len(res.ByCountry), opt.OutDir)
 	return nil
 }

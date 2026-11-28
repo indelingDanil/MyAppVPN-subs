@@ -36,9 +36,10 @@ https://cdn.jsdelivr.net/gh/indelingDanil/MyAppVPN-subs@output/vless.txt
 
 | File | Contents |
 |---|---|
-| `vless.txt` / `vless.b64` | Main list: up to 500 servers, REALITY first, then TLS, at most 40 per country, no RU/UA exits |
+| `vless.txt` / `vless.b64` | Main list: up to 500 servers, ranked by RU-survivability (port 443, tcp/xhttp, RU-whitelist SNI first; grpc, odd ports and fake SNIs last), then REALITY before TLS, at most 2 per server IP, at most 15 REALITY per SNI, at most 40 per country, no RU/UA exits |
 | `reality.txt` / `reality.b64` | REALITY only: up to 500 servers, at most 60 per country, no RU/UA exits |
 | `by-country/<CC>.txt` | One file per country (ISO code), up to 500 servers. `RU.txt` exists for whitelist-only networks; `UA` is not published |
+| `mobile.txt` / `mobile.b64` | For Russian mobile networks with SNI/IP whitelists: only port-443 servers whose TLS/REALITY SNI is a Russian-whitelist domain (yandex, vk, mail.ru, sber, ozon…), at most 2 per server IP, RU exits included (an RU-hosted IP is often the only one a whitelist lets through), no UA |
 | `all.txt` / `all.b64` | Every server that passed the check, in the same order, no line or per-country limit, RU included, no UA. Can be several MB: meant for clients that handle big lists, not for the app |
 | `meta.json` | Update time, counts (collected / TCP-alive / xray-alive / published, total / reality / tls / per country), sources used, excluded sources with reasons |
 | `stats.md` | The same stats in readable form |

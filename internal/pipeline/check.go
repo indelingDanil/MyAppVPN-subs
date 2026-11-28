@@ -23,7 +23,7 @@ func isAllFile(path string) bool {
 
 // Check verifies a published tree against the app contract: every .txt line parses and
 // passes the app filter, remarks start with a flag (or 🌐), ≤500 lines and <1 MB per file,
-// .b64 files decode to their .txt twins, and main files contain no UA/RU exits. all*.txt only
+// .b64 files decode to their .txt twins, and main files (except mobile.txt, which keeps RU) contain no UA/RU exits. all*.txt only
 // has to stay under GitHub's 100 MB file limit and contain no UA exits.
 func Check(out string, maxLines int) error {
 	var problems []string
@@ -51,6 +51,7 @@ func Check(out string, maxLines int) error {
 			problems = append(problems, fmt.Sprintf("%s: %d lines", f, len(ls)))
 		}
 		isMain := filepath.Dir(f) == filepath.Clean(out)
+		isMobileFile := isMain && filepath.Base(f) == "mobile.txt" // whitelist list: RU exits are the point
 		for i, l := range ls {
 			if l == "" {
 				continue
@@ -67,7 +68,7 @@ func Check(out string, maxLines int) error {
 			}
 			if isAll && fields[1] == "UA" {
 				problems = append(problems, fmt.Sprintf("%s:%d UA exit", f, i+1))
-			} else if isMain && !isAll && (fields[1] == "UA" || fields[1] == "RU") {
+			} else if isMain && !isAll && (fields[1] == "UA" || (fields[1] == "RU" && !isMobileFile)) {
 				problems = append(problems, fmt.Sprintf("%s:%d %s exit in main file", f, i+1, fields[1]))
 			}
 		}
