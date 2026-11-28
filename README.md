@@ -49,13 +49,14 @@ Each file has one `vless://` link per line (the `.b64` files hold the same list 
 ## How it works
 
 ```
-discover (weekly) → collect → validate → publish   (every few hours)
+discover (weekly) → collect → validate → RU check → publish   (every few hours)
 ```
 
 1. **Discover.** The bot searches GitHub for repos with public VLESS subscriptions pushed in the last 7 days and pulls raw file links out of them. It accepts a source with at least 20 valid `vless://` lines, or one where at least half the lines look like proxy links. The registry is `registry/sources.json`, up to 300 sources.
 2. **Collect.** The bot downloads all sources in parallel, decodes plain or base64 text and parses `vless://` strictly, without executing anything. It keeps only what the app accepts: `tls` or `reality` security (`none` is dropped), supported transports and flows, and a `pbk` key for REALITY. Duplicates are removed by server identity, ignoring the name and the parameter order. There is no limit on how many configs are kept.
 3. **Validate.** This step checks liveness only, not speed, because the runners sit in US/EU data centers. Each config gets a TCP connect, then a real request through it with [xray-knife](https://github.com/lilendian0x00/xray-knife). Every collected config is checked: the work is split into parallel jobs (shards) of about 3000 configs, up to 20 of them, and the results are merged before publishing. Configs that stay alive across many runs rank higher.
-4. **Publish.** Ranking puts REALITY before TLS, then sorts by stability, then by delay. The country comes from the egress IP, with GeoLite2 as a fallback. The files are checked against the app's format before the push.
+4. **RU check.** The US runners can't see Russian IP blocking, so before publishing the bot asks probes inside Russia ([Globalping](https://globalping.io), home-ISP probes) whether they can open a TCP connection to the best-ranked server IP:ports. Each run checks up to 100 endpoints that have no result from the last 24 hours. This is a TCP check only: it can't see TLS/REALITY DPI or mobile whitelists, so a pass proves little. It is used only to push servers down: when no Russian probe can connect, the server drops to the bottom of the lists (it stays in them). Only the server IP and port are sent, nothing else from the config. If the check fails or hits the rate limit, the run goes on without it.
+5. **Publish.** Ranking puts REALITY before TLS, then sorts by stability, then by delay. The country comes from the egress IP, with GeoLite2 as a fallback. The files are checked against the app's format before the push.
 
 `collect.yml` is scheduled every 3 hours, but GitHub often runs scheduled jobs late or skips them, so in practice the list updates every few hours. The "list updated" badge at the top shows the last update.
 
@@ -108,6 +109,7 @@ go run ./cmd/subs validate --dir work --skip-xray                  # or --xray-k
 # or sharded, as in CI: one validate per shard, then merge
 #   go run ./cmd/subs validate --dir work --skip-xray --shard 0 --shards 2   (and --shard 1)
 #   go run ./cmd/subs merge    --dir work --registry registry
+go run ./cmd/subs rucheck  --dir work --max 10                     # optional; GLOBALPING_TOKEN=... for higher limits
 go run ./cmd/subs publish  --dir work --out work/out --mmdb GeoLite2-Country.mmdb   # download from the P3TERX mirror, or drop --mmdb
 go run ./cmd/subs check    --out work/out
 GITHUB_TOKEN=... go run ./cmd/subs discover --registry registry --max-repos 20
@@ -120,6 +122,7 @@ go test ./...
 - **Sharding.** `collect.yml` runs as three jobs: `collect` (one job), `validate` (a matrix of `ceil(configs / 3000)` jobs, at most 20, each with its own 40-minute limit) and `publish`. A config always lands in the same shard (hash of its identity). Only the `publish` job updates `state/history.json` and the source stats, so the stability ranking works as with a single job. If a shard fails, its configs are left out of that run and their history stays as it was; `stats.md` says which shard is missing.
 - **Keepalive.** GitHub disables cron workflows after 60 days without activity. Once a month `keepalive.yml` re-enables them through the API, and it pushes an empty commit only if `main` has had no commits for 45 days.
 - **Pinned tools.** `collect.yml` pins xray-knife to one release and checks its sha256. After each publish, the changed files are purged from the jsDelivr cache.
+- **RU check.** `subs rucheck` runs in the `publish` job, after `merge`. Globalping allows 250 tests an hour without a token; each endpoint costs 2 (two probes), so a run uses at most 200. With the optional `GLOBALPING_TOKEN` repository secret (a free token from [dash.globalping.io](https://dash.globalping.io/tokens)) the limit is 500 an hour and a run checks up to 200 endpoints. Results are kept for 24 hours in `state/ruvantage.json` on the `output` branch. The step adds 2–8 minutes and is capped at 10; set `RU_VANTAGE: '0'` in `collect.yml` to turn it off. `stats.md` shows how many alive servers are blocked, partly blocked (some probes failed), OK or not checked yet. A fallback to [check-host.net](https://check-host.net) (`--checkhost`, two Russian nodes, at most 20 endpoints) exists but is off in CI.
 - **GeoIP.** GeoLite2-Country comes from the [P3TERX/GeoLite.mmdb](https://github.com/P3TERX/GeoLite.mmdb) mirror and is only a fallback. GeoLite2 data © MaxMind, CC BY-SA 4.0.
 
 ## Disclaimer

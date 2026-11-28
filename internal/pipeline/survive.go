@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"github.com/indelingDanil/MyAppVPN-subs/internal/ruvantage"
 	"github.com/indelingDanil/MyAppVPN-subs/internal/vless"
 )
 
@@ -31,6 +32,10 @@ const (
 	scoreTransBad = -2 // grpc
 	scoreRUSNI    = 3  // SNI in RUWhitelistSNI
 	scoreJunkSNI  = -3 // obviously fake SNI
+
+	// RU-vantage TCP check (see RUPenalty): a negative signal only, a pass adds nothing.
+	scoreRUBlocked = -15 // no RU probe could TCP-connect: below every unblocked config
+	scoreRUPartial = -1  // some RU probes failed (per-ISP blocking or probe noise)
 )
 
 // SNIInList reports whether sni equals a suffix in list or is a subdomain of it.
@@ -109,6 +114,19 @@ func Survivability(c *vless.Config) int {
 		s += scoreJunkSNI
 	}
 	return s
+}
+
+// RUPenalty turns an RU-vantage verdict (TCP connect from probes inside Russia) into a score
+// adjustment. Blocked sinks the config below every unblocked one (Survivability is -7..+6);
+// OK and Unknown add nothing: TCP reachability says nothing about TLS/REALITY DPI.
+func RUPenalty(v ruvantage.Verdict) int {
+	switch v {
+	case ruvantage.Blocked:
+		return scoreRUBlocked
+	case ruvantage.Partial:
+		return scoreRUPartial
+	}
+	return 0
 }
 
 // hostKey identifies the physical server: the IP the validator connected to, else the host.

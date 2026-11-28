@@ -12,6 +12,7 @@ import (
 
 	"github.com/indelingDanil/MyAppVPN-subs/internal/geo"
 	"github.com/indelingDanil/MyAppVPN-subs/internal/registry"
+	"github.com/indelingDanil/MyAppVPN-subs/internal/ruvantage"
 	"github.com/indelingDanil/MyAppVPN-subs/internal/vless"
 )
 
@@ -51,8 +52,9 @@ type ranked struct {
 	Candidate
 	CC     string
 	Streak int
-	Score  int    // Survivability (RU-DPI heuristic)
+	Score  int    // Survivability (RU-DPI heuristic) + RUPenalty
 	SNI    string // lowercased TLS/REALITY server name
+	RU     ruvantage.Verdict
 	Line   string
 }
 
@@ -105,6 +107,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		return res, fmt.Errorf("open mmdb: %w", err)
 	}
 	defer db.Close()
+	ruCache := ruvantage.Load(RUCachePath(dir)) // empty when the RU check never ran
 
 	var items []ranked
 	for _, c := range alive {
@@ -122,8 +125,9 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		if cc == geo.Unknown {
 			cc = db.Country(c.Host) // literal IP hosts
 		}
+		ru := ruVerdict(ruCache, c, ruvantage.DefaultTTL, now)
 		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key),
-			Score: Survivability(cfg), SNI: SNIOf(cfg)})
+			Score: Survivability(cfg) + RUPenalty(ru), SNI: SNIOf(cfg), RU: ru})
 	}
 	Rank(items)
 
@@ -226,6 +230,14 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 			counts["xray_tested"], counts["xray_alive"] = vst.XrayTested, vst.Alive
 		}
 	}
+	ru := ruSummarize(dir, len(ruCache) > 0, main, items)
+	if ru.have {
+		counts["ru_tcp"] = map[string]any{
+			"alive_ok": ru.all[ruvantage.OK], "alive_partial": ru.all[ruvantage.Partial],
+			"alive_blocked": ru.all[ruvantage.Blocked], "alive_unchecked": ru.all[ruvantage.Unknown],
+			"vless_blocked": ru.main[ruvantage.Blocked], "checked_this_run": ru.run.Checked,
+		}
+	}
 	files := map[string]int{
 		"vless.txt":   len(main),
 		"reality.txt": len(reality),
@@ -257,7 +269,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		return res, err
 	}
 	sm := statsMD(statsInput{res: res, realityFile: len(reality), alive: len(items), sources: sourcesUsed,
-		ccs: ccs, perCC: perCC, excluded: excluded, vst: vst, haveVST: haveVST, now: now})
+		ccs: ccs, perCC: perCC, excluded: excluded, vst: vst, haveVST: haveVST, ru: ru, now: now})
 	if err := os.WriteFile(filepath.Join(out, "stats.md"), []byte(sm), 0o644); err != nil {
 		return res, err
 	}
@@ -265,7 +277,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		return res, err
 	}
 	// Carry state to the output branch so the next run (and weekly discover) can read it.
-	for _, p := range []string{SourcesStatePath(dir), HistoryPath(dir)} {
+	for _, p := range []string{SourcesStatePath(dir), HistoryPath(dir), RUCachePath(dir)} {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			continue
@@ -403,6 +415,7 @@ type statsInput struct {
 	excluded                    []Excluded
 	vst                         ValidateStats
 	haveVST                     bool
+	ru                          ruSummary
 	now                         time.Time
 }
 
@@ -428,6 +441,9 @@ func statsMD(in statsInput) string {
 	fmt.Fprintf(&b, "| sources used | %d |\n", in.sources)
 	if in.haveVST && in.vst.Shards > 1 {
 		fmt.Fprintf(&b, "| validate shards | %d |\n", in.vst.Shards)
+	}
+	if in.ru.have {
+		b.WriteString(in.ru.row())
 	}
 	b.WriteString("\n")
 	if in.haveVST && len(in.vst.ShardsMissing) > 0 {

@@ -6,6 +6,7 @@
 //	subs shards   --dir work [--per-shard 3000] [--max-shards 20]   (prints the shard count)
 //	subs validate --dir work [--xray-knife ./xray-knife | --skip-xray] [--shard i --shards N]
 //	subs merge    --dir work [--registry registry]   (combine validate shards → alive.jsonl + state)
+//	subs rucheck  --dir work [--max 100] [--checkhost]   (optional: TCP-check top endpoints from RU probes)
 //	subs publish  --dir work [--out work/out] [--mmdb GeoLite2-Country.mmdb]
 //	subs check    --out work/out   (verify the published tree against the app contract)
 package main
@@ -24,10 +25,11 @@ import (
 	"github.com/indelingDanil/MyAppVPN-subs/internal/gh"
 	"github.com/indelingDanil/MyAppVPN-subs/internal/pipeline"
 	"github.com/indelingDanil/MyAppVPN-subs/internal/registry"
+	"github.com/indelingDanil/MyAppVPN-subs/internal/ruvantage"
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: subs <discover|collect|shards|validate|merge|publish|check> [flags]  (subs <stage> -h for flags)")
+	fmt.Fprintln(os.Stderr, "usage: subs <discover|collect|shards|validate|merge|rucheck|publish|check> [flags]  (subs <stage> -h for flags)")
 	os.Exit(2)
 }
 
@@ -68,6 +70,8 @@ func main() {
 			log.Printf("merge: shards=%d present=%v missing=%v candidates=%d tcp_alive=%d xray_tested=%d alive=%d untested=%d",
 				res.Shards, res.Present, res.ShardsMissing, res.Candidates, res.TCPAlive, res.XrayTested, res.Alive, res.Untested)
 		}
+	case "rucheck":
+		err = runRUCheck(ctx, args, now)
 	case "publish":
 		err = runPublish(args, now)
 	case "check":
@@ -174,6 +178,37 @@ func runValidate(ctx context.Context, args []string, now time.Time) error {
 		return err
 	}
 	log.Printf("validate: shard=%d/%d candidates=%d tcp_alive=%d xray_tested=%d alive=%d", opt.Shard, max(opt.Shards, 1), res.Candidates, res.TCPAlive, res.XrayTested, res.Alive)
+	return nil
+}
+
+func runRUCheck(ctx context.Context, args []string, now time.Time) error {
+	fs := flag.NewFlagSet("rucheck", flag.ExitOnError)
+	dir := fs.String("dir", "work", "work directory (alive.jsonl, state/)")
+	var opt pipeline.RUCheckOptions
+	fs.IntVar(&opt.Max, "max", 100, "check at most N uncached server IP:ports per run, best-ranked first")
+	fs.DurationVar(&opt.TTL, "ttl", ruvantage.DefaultTTL, "re-check an IP:port after this long")
+	fs.DurationVar(&opt.Budget, "budget", 8*time.Minute, "wall-clock limit for the whole check")
+	gp := &ruvantage.Globalping{Token: os.Getenv("GLOBALPING_TOKEN")}
+	fs.IntVar(&gp.Probes, "probes", 2, "RU probes per target (each costs one Globalping test: 250/h anonymous, 500/h with GLOBALPING_TOKEN)")
+	fs.IntVar(&gp.Concurrency, "concurrency", 4, "Globalping measurements in flight")
+	fs.StringVar(&gp.BaseURL, "globalping-url", "", "Globalping API base (default https://api.globalping.io)")
+	checkHost := fs.Bool("checkhost", false, "fall back to check-host.net (2 RU nodes) when Globalping is rate limited or failing")
+	chMax := fs.Int("checkhost-max", 20, "at most N check-host.net targets per run")
+	_ = fs.Parse(args)
+	chain := ruvantage.Chain{Primary: gp}
+	if *checkHost {
+		chain.Fallback = &ruvantage.CheckHost{MaxTargets: *chMax}
+	}
+	opt.Checker = chain
+	if gp.Token == "" {
+		log.Printf("rucheck: GLOBALPING_TOKEN not set: anonymous (250 tests/hour per IP)")
+	}
+	st, err := pipeline.RUCheck(ctx, *dir, opt, now)
+	if err != nil {
+		return err
+	}
+	log.Printf("rucheck: via=%s cached=%d due=%d checked=%d errors=%d rate_limited=%v %s",
+		st.Via, st.Cached, st.Due, st.Checked, st.Errors, st.RateLimited, st.Note)
 	return nil
 }
 
