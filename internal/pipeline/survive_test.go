@@ -106,11 +106,13 @@ func TestPickPerSNIRelax(t *testing.T) {
 	if got := pick(items, caps{perSNI: 3}, nil); len(got) != 4 {
 		t.Fatalf("capped: %d want 4", len(got))
 	}
-	if got := pickRelaxed(items, caps{perSNI: 3}, 4, nil); len(got) != 4 {
-		t.Fatalf("no relax needed: %d", len(got))
+	// pickRelaxed always tops up to max (unlimited here), so the caps show in the order:
+	// no relax keeps the capped four first, a relax gives plain rank order.
+	if got := pickRelaxed(items, caps{perSNI: 3}, 4, nil); len(got) != 11 || got[3].Key != "tls" || got[4].Key != "r3" {
+		t.Fatalf("no relax needed: %d, [3]=%s", len(got), got[3].Key)
 	}
-	if got := pickRelaxed(items, caps{perSNI: 3}, 8, nil); len(got) != 11 {
-		t.Fatalf("relaxed: %d want 11", len(got))
+	if got := pickRelaxed(items, caps{perSNI: 3}, 8, nil); len(got) != 11 || got[3].Key != "r3" || got[10].Key != "tls" {
+		t.Fatalf("relaxed: %d want 11 in rank order", len(got))
 	}
 }
 
@@ -171,11 +173,20 @@ func TestPublishDiversityAndMobile(t *testing.T) {
 		return
 	}
 	vl := read("vless.txt")
-	if c := count(vl, "dup.com"); c != 2 {
-		t.Errorf("dup.com in vless.txt: %d want 2", c)
+	// capped part: 2 dup.com + 5 cloudflare (SNI cap) + junk + odd port = 9; the top-up then
+	// appends the 4 skipped dup.com and 25 cloudflare entries (file stays full).
+	if len(vl) != 38 {
+		t.Fatalf("vless.txt has %d lines, want 38 (top-up)", len(vl))
 	}
-	if c := count(vl, "sni=www.cloudflare.com"); c != 5 {
-		t.Errorf("cloudflare SNI in vless.txt: %d want 5 (cap)", c)
+	capped := vl[:9]
+	if c := count(capped, "dup.com"); c != 2 {
+		t.Errorf("dup.com in the capped part: %d want 2", c)
+	}
+	if c := count(capped, "sni=www.cloudflare.com"); c != 5 {
+		t.Errorf("cloudflare SNI in the capped part: %d want 5 (cap)", c)
+	}
+	if c := count(vl[9:], "8443") + count(vl[9:], "fuck.rkn"); c != 0 || count(vl, "dup.com") != 6 {
+		t.Errorf("top-up part should hold only over-cap entries: %v", vl[9:])
 	}
 	if strings.Contains(vl[0], "fuck.rkn") || !strings.Contains(vl[0], "yandex.ru") {
 		t.Errorf("top entry should be a whitelist-SNI one: %s", vl[0])
@@ -185,8 +196,8 @@ func TestPublishDiversityAndMobile(t *testing.T) {
 	if !strings.Contains(joined, "fuck.rkn") || !strings.Contains(joined, "8443") {
 		t.Error("demoted configs were dropped")
 	}
-	if !strings.Contains(vl[len(vl)-1], "8443") && !strings.Contains(vl[len(vl)-1], "fuck.rkn") {
-		t.Errorf("demoted configs should come last: %s", vl[len(vl)-1])
+	if !strings.Contains(capped[8], "8443") && !strings.Contains(capped[8], "fuck.rkn") {
+		t.Errorf("demoted configs should end the capped part: %s", capped[8])
 	}
 	// mobile.txt: port 443 + whitelist SNI, RU included, at most 2 per host
 	mb := read("mobile.txt")

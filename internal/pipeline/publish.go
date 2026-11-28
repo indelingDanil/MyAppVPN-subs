@@ -23,20 +23,24 @@ type PublishOptions struct {
 	PerCountry        int // cap per country in vless.txt
 	PerCountryReality int // cap per country in reality.txt
 	MinTotal          int
-	PerHost           int // max entries per server IP/host in vless.txt, reality.txt, mobile.txt (0 = unlimited)
-	PerSNI            int // max REALITY entries per SNI in vless.txt, reality.txt (0 = unlimited)
+	PerHost           int    // max entries per server IP/host in vless.txt, reality.txt, mobile.txt (0 = unlimited)
+	PerSNI            int    // max REALITY entries per SNI in vless.txt, reality.txt (0 = unlimited)
+	PerASN            int    // max entries per server ASN in vless.txt, reality.txt (0 = unlimited)
+	ASNMMDB           string // GeoLite2-ASN mmdb; empty = ASN unknown (no ASN score, cap or stats)
 	SourcesUsed       int
 	Whitelist         *Whitelist // RU mobile whitelist data (nil = built-in SNI list, no CIDR tagging)
+
+	asnLookup func(ip string) (uint, string) // tests: replaces ASNMMDB
 }
 
 // PublishResult summarises a publish run.
 type PublishResult struct {
 	Total, Reality, TLS, RealityFile, Mobile int
-	ByCountry                        map[string]int
-	All                              int      // lines in all.txt (all parts)
-	AllFiles                         []string // all.txt, or all-1.txt, all-2.txt…
-	AllBytes                         int64
-	CIDRHit                          int // alive configs whose server IP is in a whitelisted network
+	ByCountry                                map[string]int
+	All                                      int      // lines in all.txt (all parts)
+	AllFiles                                 []string // all.txt, or all-1.txt, all-2.txt…
+	AllBytes                                 int64
+	CIDRHit                                  int // alive configs whose server IP is in a whitelisted network
 }
 
 // MaxFileBytes keeps every published file under the app's 1 MB limit.
@@ -56,6 +60,8 @@ type ranked struct {
 	Score  int    // Survivability (RU-DPI heuristic) + ProvenanceBonus
 	SNI    string // lowercased TLS/REALITY server name
 	CIDR   bool   // server IP is in a whitelisted network (see Whitelist)
+	ASN    uint   // server (entry) IP's autonomous system, 0 = unknown
+	ASOrg  string
 	Line   string
 }
 
@@ -108,6 +114,15 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		return res, fmt.Errorf("open mmdb: %w", err)
 	}
 	defer db.Close()
+	asnOf := opt.asnLookup
+	if asnOf == nil {
+		adb, err := geo.Open(opt.ASNMMDB)
+		if err != nil {
+			return res, fmt.Errorf("open asn mmdb: %w", err)
+		}
+		defer adb.Close()
+		asnOf = adb.ASN
+	}
 
 	var items []ranked
 	for _, c := range alive {
@@ -125,12 +140,20 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		if cc == geo.Unknown {
 			cc = db.Country(c.Host) // literal IP hosts
 		}
+		// ASN of the entry IP (what RU DPI sees), not of the egress.
+		entry := c.IP
+		if entry == "" {
+			entry = c.Host
+		}
+		asn, org := asnOf(entry)
+		sni := SNIOf(cfg)
 		hit := opt.Whitelist.HasIP(serverIP(c))
 		if hit {
 			res.CIDRHit++
 		}
 		items = append(items, ranked{Candidate: c, CC: cc, Streak: streak(hist, c.Key),
-			Score: SurvivabilityWL(cfg, opt.Whitelist, hit) + ProvenanceBonus(c), SNI: SNIOf(cfg), CIDR: hit})
+			Score: SurvivabilityWL(cfg, opt.Whitelist, hit) + ProvenanceBonus(c) + ASNScore(asn, sni),
+			SNI: sni, CIDR: hit, ASN: asn, ASOrg: org})
 	}
 	Rank(items)
 
@@ -149,8 +172,8 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		}
 	}
 	notExcluded := func(it ranked) bool { return !excludedMain[it.CC] }
-	main := pickRelaxed(items, caps{max: opt.MaxPerFile, perCountry: opt.PerCountry, perHost: opt.PerHost, perSNI: opt.PerSNI}, opt.MinTotal, notExcluded)
-	reality := pickRelaxed(items, caps{max: opt.MaxPerFile, perCountry: opt.PerCountryReality, perHost: opt.PerHost, perSNI: opt.PerSNI}, opt.MinTotal,
+	main := pickRelaxed(items, caps{max: opt.MaxPerFile, perCountry: opt.PerCountry, perHost: opt.PerHost, perSNI: opt.PerSNI, perASN: opt.PerASN}, opt.MinTotal, notExcluded)
+	reality := pickRelaxed(items, caps{max: opt.MaxPerFile, perCountry: opt.PerCountryReality, perHost: opt.PerHost, perSNI: opt.PerSNI, perASN: opt.PerASN}, opt.MinTotal,
 		func(it ranked) bool { return notExcluded(it) && it.Security == "reality" })
 	perCC := map[string]int{}
 	for _, it := range main {
@@ -265,7 +288,7 @@ func Publish(dir string, opt PublishOptions, now time.Time) (PublishResult, erro
 		return res, err
 	}
 	sm := statsMD(statsInput{res: res, realityFile: len(reality), alive: len(items), sources: sourcesUsed,
-		ccs: ccs, perCC: perCC, excluded: excluded, vst: vst, haveVST: haveVST, now: now})
+		ccs: ccs, perCC: perCC, excluded: excluded, vst: vst, haveVST: haveVST, now: now, topASN: topASNs(main, 10)})
 	if err := os.WriteFile(filepath.Join(out, "stats.md"), []byte(sm), 0o644); err != nil {
 		return res, err
 	}
@@ -412,6 +435,41 @@ type statsInput struct {
 	vst                         ValidateStats
 	haveVST                     bool
 	now                         time.Time
+	topASN                      []asnCount
+}
+
+type asnCount struct {
+	ASN   uint
+	Org   string
+	Count int
+}
+
+// topASNs returns the n most frequent known ASNs in list (count desc, then ASN asc).
+func topASNs(list []ranked, n int) []asnCount {
+	idx := map[uint]int{}
+	var out []asnCount
+	for _, it := range list {
+		if it.ASN == 0 {
+			continue
+		}
+		i, ok := idx[it.ASN]
+		if !ok {
+			i = len(out)
+			idx[it.ASN] = i
+			out = append(out, asnCount{ASN: it.ASN, Org: it.ASOrg})
+		}
+		out[i].Count++
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].ASN < out[j].ASN
+	})
+	if len(out) > n {
+		out = out[:n]
+	}
+	return out
 }
 
 func statsMD(in statsInput) string {
@@ -454,6 +512,20 @@ func statsMD(in statsInput) string {
 	fmt.Fprintf(&b, "| Country | by-country file | in vless.txt |\n|---|---:|---:|\n")
 	for _, cc := range in.ccs {
 		fmt.Fprintf(&b, "| %s %s | %d | %d |\n", geo.Flag(cc), cc, res.ByCountry[cc], in.perCC[cc])
+	}
+	if len(in.topASN) > 0 {
+		fmt.Fprintf(&b, "\n## Top ASNs in vless.txt\n\n| ASN | Organisation | in vless.txt | burned hoster |\n|---|---|---:|---|\n")
+		for _, a := range in.topASN {
+			burned := ""
+			if h, ok := BurnedHosters[a.ASN]; ok {
+				burned = "yes"
+				if !h.High {
+					burned = "suspect"
+				}
+			}
+			org := strings.NewReplacer("|", "/", "\n", " ").Replace(a.Org)
+			fmt.Fprintf(&b, "| AS%d | %s | %d | %s |\n", a.ASN, org, a.Count, burned)
+		}
 	}
 	if len(in.excluded) > 0 {
 		fmt.Fprintf(&b, "\n## Excluded sources (%d)\n\n| Source | Reason |\n|---|---|\n", len(in.excluded))
