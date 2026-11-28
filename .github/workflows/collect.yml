@@ -22,6 +22,9 @@ env:
   # GeoLite2-Country re-published without a license key (MaxMind GeoLite2, CC BY-SA 4.0).
   # Only a fallback: the remark country normally comes from the egress IP xray-knife reports.
   MMDB_URL: https://github.com/P3TERX/GeoLite.mmdb/raw/download/GeoLite2-Country.mmdb
+  # GeoLite2-ASN from the same mirror: server ASN for the burned-hoster / brand-SNI score and
+  # the per-ASN cap. Optional: without it ranking just ignores ASNs.
+  ASN_MMDB_URL: https://github.com/P3TERX/GeoLite.mmdb/raw/download/GeoLite2-ASN.mmdb
   REPO_CDN: indelingDanil/MyAppVPN-subs
   # Validation is split into ceil(candidates / PER_SHARD) parallel jobs, at most MAX_SHARDS
   # (20 = the concurrent-job limit of a free account). Past that each shard just gets more
@@ -172,6 +175,15 @@ jobs:
             rm -f GeoLite2-Country.mmdb
           fi
 
+      - name: Download GeoLite2-ASN
+        run: |
+          if curl -fsSL --retry 3 --max-time 120 -o GeoLite2-ASN.mmdb "$ASN_MMDB_URL"; then
+            ls -la GeoLite2-ASN.mmdb
+          else
+            echo "::warning::ASN mmdb download failed — ranking without ASN data"
+            rm -f GeoLite2-ASN.mmdb
+          fi
+
       - name: Merge shards
         run: ./subs merge --dir work --registry registry
 
@@ -179,6 +191,7 @@ jobs:
         run: |
           MMDB_ARG=""
           [ -f GeoLite2-Country.mmdb ] && MMDB_ARG="--mmdb GeoLite2-Country.mmdb"
+          [ -f GeoLite2-ASN.mmdb ] && MMDB_ARG="$MMDB_ARG --asn-mmdb GeoLite2-ASN.mmdb"
           ./subs publish --dir work --out out $MMDB_ARG
           ./subs check --out out
           cat out/stats.md >> "$GITHUB_STEP_SUMMARY"

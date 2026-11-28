@@ -36,7 +36,7 @@ https://cdn.jsdelivr.net/gh/indelingDanil/MyAppVPN-subs@output/vless.txt
 
 | File | Contents |
 |---|---|
-| `vless.txt` / `vless.b64` | Main list: up to 500 servers, ranked by RU-survivability (port 443, tcp/xhttp, RU-whitelist SNI first; grpc, odd ports and fake SNIs last), then REALITY before TLS, at most 2 per server IP, at most 15 REALITY per SNI, at most 40 per country, no RU/UA exits |
+| `vless.txt` / `vless.b64` | Main list: up to 500 servers, ranked by RU-survivability (port 443, tcp/xhttp, RU-whitelist SNI first; grpc, odd ports and fake SNIs last), then REALITY before TLS, at most 2 per server IP, at most 15 REALITY per SNI, at most 40 per network (ASN), at most 40 per country, no RU/UA exits. If these caps leave fewer than 500, the skipped servers fill the rest at the end of the file (the country cap still holds) |
 | `reality.txt` / `reality.b64` | REALITY only: up to 500 servers, at most 60 per country, no RU/UA exits |
 | `by-country/<CC>.txt` | One file per country (ISO code), up to 500 servers. `RU.txt` exists for whitelist-only networks; `UA` is not published |
 | `mobile.txt` / `mobile.b64` | For Russian mobile networks with SNI/IP whitelists: only port-443 servers whose TLS/REALITY SNI is a Russian-whitelist domain (yandex, vk, mail.ru, sber, ozon…), at most 2 per server IP, RU exits included (an RU-hosted IP is often the only one a whitelist lets through), no UA |
@@ -120,7 +120,7 @@ go test ./...
 - **Sharding.** `collect.yml` runs as three jobs: `collect` (one job), `validate` (a matrix of `ceil(configs / 3000)` jobs, at most 20, each with its own 40-minute limit) and `publish`. A config always lands in the same shard (hash of its identity). Only the `publish` job updates `state/history.json` and the source stats, so the stability ranking works as with a single job. If a shard fails, its configs are left out of that run and their history stays as it was; `stats.md` says which shard is missing.
 - **Keepalive.** GitHub disables cron workflows after 60 days without activity. Once a month `keepalive.yml` re-enables them through the API, and it pushes an empty commit only if `main` has had no commits for 45 days.
 - **Pinned tools.** `collect.yml` pins xray-knife to one release and checks its sha256. After each publish, the changed files are purged from the jsDelivr cache.
-- **GeoIP.** GeoLite2-Country comes from the [P3TERX/GeoLite.mmdb](https://github.com/P3TERX/GeoLite.mmdb) mirror and is only a fallback. GeoLite2 data © MaxMind, CC BY-SA 4.0.
+- **GeoIP.** GeoLite2-Country comes from the [P3TERX/GeoLite.mmdb](https://github.com/P3TERX/GeoLite.mmdb) mirror and is only a fallback. GeoLite2-ASN (same mirror, optional) gives the server's network: hosters often blocked or throttled from Russia (Hetzner, DigitalOcean, OVH, Vultr, Contabo, Scaleway, AWS; Linode, Oracle, Google Cloud as weaker suspects) and a big-brand SNI (apple, cloudflare, microsoft…) on a server outside that brand's network are ranked lower, and `vless.txt` / `reality.txt` keep at most 40 servers per ASN before the file is topped up. GeoLite2 data © MaxMind, CC BY-SA 4.0.
 
 ## Disclaimer
 

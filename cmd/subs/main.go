@@ -6,7 +6,7 @@
 //	subs shards   --dir work [--per-shard 3000] [--max-shards 20]   (prints the shard count)
 //	subs validate --dir work [--xray-knife ./xray-knife | --skip-xray] [--shard i --shards N]
 //	subs merge    --dir work [--registry registry]   (combine validate shards → alive.jsonl + state)
-//	subs publish  --dir work [--out work/out] [--mmdb GeoLite2-Country.mmdb]
+//	subs publish  --dir work [--out work/out] [--mmdb GeoLite2-Country.mmdb] [--asn-mmdb GeoLite2-ASN.mmdb]
 //	subs check    --out work/out   (verify the published tree against the app contract)
 package main
 
@@ -188,6 +188,8 @@ func runPublish(args []string, now time.Time) error {
 	fs.IntVar(&opt.PerCountryReality, "per-country-reality", 60, "max configs per country in reality.txt")
 	fs.IntVar(&opt.PerHost, "per-host", 2, "max configs per server IP/host in vless.txt, reality.txt, mobile.txt (0 = unlimited)")
 	fs.IntVar(&opt.PerSNI, "per-sni", 15, "max REALITY configs per SNI in vless.txt, reality.txt (0 = unlimited)")
+	fs.IntVar(&opt.PerASN, "per-asn", 40, "max configs per server ASN in vless.txt, reality.txt (0 = unlimited; needs --asn-mmdb)")
+	fs.StringVar(&opt.ASNMMDB, "asn-mmdb", "", "GeoLite2-ASN mmdb (burned-hoster / brand-SNI score, per-ASN cap); empty = ASN unknown")
 	fs.IntVar(&opt.MinTotal, "min-total", 20, "refuse to publish when fewer configs survive (keeps the previous output)")
 	fs.IntVar(&opt.SourcesUsed, "sources-used", -1, "override meta.json sources_used (default: from state)")
 	_ = fs.Parse(args)
