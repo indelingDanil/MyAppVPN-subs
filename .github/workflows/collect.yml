@@ -31,6 +31,9 @@ env:
   # work; nothing is dropped.
   PER_SHARD: 3000
   MAX_SHARDS: 20
+  # RU-vantage TCP check before publish (see README): '0' turns it off. Anonymous Globalping
+  # (250 tests/hour) unless the optional GLOBALPING_TOKEN secret is set (500/hour).
+  RU_VANTAGE: '1'
 
 jobs:
   # 1. Fetch every source, dedupe → work/candidates.jsonl; plan the validate shards.
@@ -139,7 +142,7 @@ jobs:
     needs: [collect, validate]
     if: ${{ !cancelled() && needs.collect.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -206,6 +209,20 @@ jobs:
           get ipwhitelist.txt ipwhitelist.txt
           get whitelist.txt whitelist-domains-upstream.txt
           wc -l wl/* || true
+
+      # TCP-connect the best-ranked uncached server IP:ports from probes inside Russia; ones no
+      # RU probe reaches are demoted by publish. Only IP:port is sent. Never fails the run.
+      - name: RU vantage check (TCP from RU probes)
+        if: ${{ env.RU_VANTAGE != '0' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
+        run: |
+          MAX=100   # x2 probes = 200 of the 250 anonymous tests/hour
+          [ -n "$GLOBALPING_TOKEN" ] && MAX=200
+          ./subs rucheck --dir work --max "$MAX" --budget 8m \
+            || echo "::warning::RU vantage check failed; publishing with cached RU results only"
 
       - name: Publish
         run: |

@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"strings"
 
+	"github.com/indelingDanil/MyAppVPN-subs/internal/ruvantage"
 	"github.com/indelingDanil/MyAppVPN-subs/internal/vless"
 )
 
@@ -41,6 +42,10 @@ const (
 	// Nothing is dropped: failed configs still fill the lists when nothing better is left.
 	scoreTransferOK   = 4
 	scoreTransferFail = -8
+
+	// RU-vantage TCP check (see RUPenalty): a negative signal only, a pass adds nothing.
+	scoreRUBlocked = -15 // no RU probe could TCP-connect: below every unblocked config
+	scoreRUPartial = -1  // some RU probes failed (per-ISP blocking or probe noise)
 )
 
 // TransferScore is the rank-score adjustment for a config's transfer verdict (0 = untested).
@@ -140,6 +145,19 @@ func SurvivabilityWL(c *vless.Config, w *Whitelist, cidrHit bool) int {
 		s += scoreCIDR
 	}
 	return s
+}
+
+// RUPenalty turns an RU-vantage verdict (TCP connect from probes inside Russia) into a score
+// adjustment. Blocked sinks the config below every unblocked one (Survivability is -7..+6);
+// OK and Unknown add nothing: TCP reachability says nothing about TLS/REALITY DPI.
+func RUPenalty(v ruvantage.Verdict) int {
+	switch v {
+	case ruvantage.Blocked:
+		return scoreRUBlocked
+	case ruvantage.Partial:
+		return scoreRUPartial
+	}
+	return 0
 }
 
 // hostKey identifies the physical server: the IP the validator connected to, else the host.
