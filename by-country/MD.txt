@@ -1,0 +1,1 @@
+vless://b2007e6b-9cc6-409d-8f54-76c23e4e1a57@143.246.200.104:443?security=tls&flow=xtls-rprx-vision&fp=firefox&sni=fi3.yndx-game.com&encryption=none&type=tcp#%F0%9F%87%B2%F0%9F%87%A9%20MD%20tls-0135

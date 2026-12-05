@@ -1,0 +1,2 @@
+vless://cc84e386-b814-4cc8-bef1-a0732da9a6b3@179.255.176.26:20129?encryption=none&flow=xtls-rprx-vision&pbk=UMxsvJW2VnITcnoBmK9AiMWK0iDZptSGTKY6l6cYfB8&security=reality&sid=0c68c075fb4afb06&sni=betmenvpn.store&type=tcp&fp=edge#%F0%9F%87%A8%F0%9F%87%A6%20CA%20reality-0098
+vless://ca52e2b6-fb9f-4dac-b6dc-49da9923f251@209.200.246.148:443?encryption=none&flow=xtls-rprx-vision&fp=firefox&pbk=uTmb-ytXsx8p0fkBz7A76SHpWk7_oVutIA4LGTE8BQk&security=reality&sid=f98843107912e782&sni=www.cloudflare.com&type=raw#%F0%9F%87%A8%F0%9F%87%A6%20CA%20reality-0348

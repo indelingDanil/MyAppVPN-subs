@@ -1,0 +1,2 @@
+vless://fa68695f-0b9a-444b-9c7a-654cdc44203d@ea22e7t.es4.nodegate.club:443?type=tcp&security=reality&fp=firefox&pbk=tc2A9SqxwO5DPLv8gk3grcs7S03IooBQwcWRQP1IDF8&sid=efe2b02155fac1e4&sni=ea22e7t.es4.nodegate.club#%F0%9F%87%B8%F0%9F%87%A8%20SC%20reality-0252
+vless://fa68695f-0b9a-444b-9c7a-654cdc44203d@196.242.3.5:443?security=reality&sni=ea22e7t.es4.nodegate.club&fp=firefox&pbk=tc2A9SqxwO5DPLv8gk3grcs7S03IooBQwcWRQP1IDF8&sid=efe2b02155fac1e4&encryption=none&type=tcp#%F0%9F%87%B8%F0%9F%87%A8%20SC%20reality-0338

@@ -1,0 +1,114 @@
+{
+  "alive_total": 962,
+  "all_files": [
+    "all.txt"
+  ],
+  "counts": {
+    "by_country": {
+      "AE": 3,
+      "AT": 1,
+      "AU": 2,
+      "BG": 3,
+      "BY": 5,
+      "CA": 2,
+      "CH": 18,
+      "CL": 1,
+      "CZ": 3,
+      "DE": 146,
+      "EE": 12,
+      "ES": 17,
+      "FI": 37,
+      "FR": 43,
+      "GB": 21,
+      "GR": 1,
+      "HK": 8,
+      "IL": 1,
+      "IN": 10,
+      "IR": 1,
+      "IT": 3,
+      "JP": 98,
+      "KR": 5,
+      "KZ": 9,
+      "LT": 7,
+      "LV": 4,
+      "MD": 1,
+      "NL": 202,
+      "NO": 4,
+      "PL": 45,
+      "RO": 1,
+      "RU": 21,
+      "SC": 2,
+      "SE": 28,
+      "SG": 28,
+      "TR": 10,
+      "TW": 3,
+      "US": 154,
+      "VN": 1
+    },
+    "cidr_hit": 17,
+    "collected": 6824,
+    "mobile": 40,
+    "published": 961,
+    "reality": 368,
+    "ru_tcp": {
+      "alive_blocked": 128,
+      "alive_ok": 212,
+      "alive_partial": 47,
+      "alive_unchecked": 575,
+      "checked_this_run": 100,
+      "vless_blocked": 39
+    },
+    "tcp_alive": 5586,
+    "tls": 124,
+    "total": 492,
+    "transfer_ok": 361,
+    "transfer_tested": 450,
+    "xray_alive": 962,
+    "xray_tested": 5586
+  },
+  "excluded": [
+    {
+      "url": "https://raw.githubusercontent.com/Edsel-Rahimi/Ariston/data/validated.b64",
+      "reason": "404 (gone since 2026-12-04)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Edsel-Rahimi/Ariston/data/validated.txt",
+      "reason": "404 (gone since 2026-12-04)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Edsel-Rahimi/Ariston/data/silver.b64",
+      "reason": "404 (gone since 2026-12-04)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Edsel-Rahimi/Ariston/data/silver.txt",
+      "reason": "404 (gone since 2026-12-04)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Edsel-Rahimi/Ariston/data/gold.b64",
+      "reason": "404 (gone since 2026-12-04)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Edsel-Rahimi/Ariston/data/gold.txt",
+      "reason": "404 (gone since 2026-12-04)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/hiztin/VLESS-PO-GRIBI/main/deploy/subscriptions/4.txt",
+      "reason": "stale 26d"
+    }
+  ],
+  "files": {
+    "all.txt": 961,
+    "mobile.txt": 40,
+    "reality.txt": 460,
+    "vless.txt": 492
+  },
+  "schema": 1,
+  "sources_used": 277,
+  "updated_at": "2026-12-05T18:13:02Z",
+  "validate": {
+    "shards": 3,
+    "shards_missing": [],
+    "untested": 0,
+    "xray_skipped": false
+  }
+}
