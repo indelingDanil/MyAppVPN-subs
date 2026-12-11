@@ -1,0 +1,3 @@
+vless://2647a7d7-a909-44b4-a670-684620df1c3a@dgmhuqm87ko3p.cloudfront.net:443?security=tls&alpn=http%2F1.1&encryption=none&insecure=0&fp=chrome&type=ws&allowInsecure=0&sni=dgmhuqm87ko3p.cloudfront.net#%F0%9F%87%B3%F0%9F%87%B4%20NO%20tls-0264
+vless://2647a7d7-a909-44b4-a670-684620df1c3a@dgmhuqm87ko3p.cloudfront.net:443?encryption=none&security=tls&sni=dgmhuqm87ko3p.cloudfront.net&alpn=http%2F1.1&fp=chrome&type=ws&path=%2F#%F0%9F%87%B3%F0%9F%87%B4%20NO%20tls-0266
+vless://c3a8fe3a-5203-44dd-b301-28815e71dcf6@dgmhuqm87ko3p.cloudfront.net:443?path=%2F&security=tls&alpn=http%2F1.1&encryption=none&insecure=0&fp=chrome&type=ws&allowInsecure=0&sni=dgmhuqm87ko3p.cloudfront.net#%F0%9F%87%B3%F0%9F%87%B4%20NO%20tls-0267

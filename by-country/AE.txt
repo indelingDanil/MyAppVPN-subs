@@ -1,0 +1,2 @@
+vless://77fe9ae4-4f51-407e-bfe5-26ea32988f98@103.112.70.144:38813?encryption=none&fp=firefox&mode=auto&path=%2F4a65435f3a1b&pbk=G2aHDXAHF_UIGenxAT3IOqQh8yMKbyEiFt0b_iQtGUs&security=reality&sid=1e5d194f7725abeb&sni=ae.jetstoreapp.ru&type=xhttp#%F0%9F%87%A6%F0%9F%87%AA%20AE%20reality-0471
+vless://77fe9ae4-4f51-407e-bfe5-26ea32988f98@103.112.70.144:38812?type=grpc&security=reality&fp=firefox&pbk=OCIcRbrJ5Gp-N_gTIwU3q6obDrp3ziA9t5KPzUsTiSk&sid=caf16a472b63e11b&sni=ae.jetstoreapp.ru&mode=gun&serviceName=8b42df25bd3a#%F0%9F%87%A6%F0%9F%87%AA%20AE%20reality-0577

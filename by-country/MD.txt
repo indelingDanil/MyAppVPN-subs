@@ -1,0 +1,2 @@
+vless://6bdb99f8-ff57-48de-bc83-f81339e95337@89.35.14.41:443/?type=grpc&encryption=none&flow=&serviceName=mobile.api.Event&security=tls&sni=feeds-k8uw.sagereef.org&fp=chrome#%F0%9F%87%B2%F0%9F%87%A9%20MD%20tls-0287
+vless://ff0e3201-aee0-4bde-8f9a-ec948e289ebe@mz.digitang.shop:8443?encryption=none&flow=xtls-rprx-vision&type=tcp&security=reality&sni=it.nvidia.com&fp=firefox&pbk=G_fY9pA9N6QmXPUMVPjnxzAqvpyvVRqbPZwOaC7iin0&sid=aace430d#%F0%9F%87%B2%F0%9F%87%A9%20MD%20reality-0468

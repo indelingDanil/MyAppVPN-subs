@@ -1,0 +1,2 @@
+vless://b34a52cb-cd52-49a8-9362-b8e97c151d49@212.102.38.25:443?security=reality&type=tcp&packetEncoding=xudp&sni=udemy.com&fp=chrome&flow=xtls-rprx-vision&sid=e90360ec7cc61b20&pbk=23cb4W9THzBKsrECsLh-A_FcKZfkAtUONoDze8-GnQE&encryption=none#%F0%9F%87%A8%F0%9F%87%BF%20CZ%20reality-0130
+vless://d639b803-3748-4883-824f-a9816fa082db@95.182.87.188:8443?flow=xtls-rprx-vision&security=reality&sni=learn.microsoft.com&fp=firefox&pbk=okbRy4yKxfETTJy2lbf2XWZOd7pT0a68D2IpgdpbOSU&sid=9c6e9c8b&encryption=none&type=tcp#%F0%9F%87%A8%F0%9F%87%BF%20CZ%20reality-0631

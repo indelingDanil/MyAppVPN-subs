@@ -1,0 +1,116 @@
+{
+  "alive_total": 1104,
+  "all_files": [
+    "all.txt"
+  ],
+  "counts": {
+    "by_country": {
+      "AE": 2,
+      "AL": 1,
+      "AT": 3,
+      "AU": 2,
+      "BG": 3,
+      "BY": 1,
+      "CA": 11,
+      "CH": 16,
+      "CZ": 2,
+      "DE": 139,
+      "EE": 12,
+      "ES": 20,
+      "FI": 55,
+      "FR": 34,
+      "GB": 15,
+      "GE": 2,
+      "GR": 1,
+      "HK": 9,
+      "HR": 6,
+      "IL": 3,
+      "IN": 4,
+      "IT": 3,
+      "JP": 113,
+      "KR": 3,
+      "KZ": 17,
+      "LT": 5,
+      "LV": 3,
+      "MD": 2,
+      "NL": 221,
+      "NO": 3,
+      "PL": 60,
+      "RO": 3,
+      "RS": 7,
+      "RU": 21,
+      "SE": 31,
+      "SG": 33,
+      "TR": 17,
+      "TW": 1,
+      "US": 216,
+      "VN": 3,
+      "ZA": 1
+    },
+    "cidr_hit": 47,
+    "collected": 37141,
+    "mobile": 31,
+    "published": 1104,
+    "reality": 363,
+    "ru_tcp": {
+      "alive_blocked": 59,
+      "alive_ok": 282,
+      "alive_partial": 19,
+      "alive_unchecked": 744,
+      "checked_this_run": 100,
+      "vless_blocked": 19
+    },
+    "tcp_alive": 25138,
+    "tls": 137,
+    "total": 500,
+    "transfer_ok": 986,
+    "transfer_tested": 1104,
+    "xray_alive": 1104,
+    "xray_tested": 25138
+  },
+  "excluded": [
+    {
+      "url": "https://raw.githubusercontent.com/yitong2333/proxy-minging/main/v2ray.txt",
+      "reason": "stale 10d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/pie-with-jam/PulseProxy/main/githubmirror/3.txt",
+      "reason": "stale 10d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/pog7x/vpn-configs/master/githubmirror/3.txt",
+      "reason": "stale 10d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/DarkRoyalty/shnajder-vpn-configs/main/githubmirror/3.txt",
+      "reason": "stale 10d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/whoahaow/rjsxrd/main/githubmirror/bypass/bypass-5.txt",
+      "reason": "stale 7d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alireza786786/V2RAY-BREACHING-THE-BARRIERS/main/sub/normal/10Dream-VpnClashFaCollector-ping_passed.txt",
+      "reason": "stale 10d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/DarkRoyalty/shnajder-vpn-configs/main/githubmirror/11.txt",
+      "reason": "stale 10d"
+    }
+  ],
+  "files": {
+    "all.txt": 1104,
+    "mobile.txt": 31,
+    "reality.txt": 500,
+    "vless.txt": 500
+  },
+  "schema": 1,
+  "sources_used": 292,
+  "updated_at": "2026-12-11T23:46:24Z",
+  "validate": {
+    "shards": 13,
+    "shards_missing": [],
+    "untested": 0,
+    "xray_skipped": false
+  }
+}
