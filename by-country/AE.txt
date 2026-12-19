@@ -1,0 +1,2 @@
+vless://33bee56c-5708-417d-8f4a-2c132601a033@18.66.102.11:443?type=ws&security=tls&fp=chrome&sni=d1qgbph83a8fw2.cloudfront.net&host=d1qgbph83a8fw2.cloudfront.net#%F0%9F%87%A6%F0%9F%87%AA%20AE%20tls-0008
+vless://33bee56c-5708-417d-8f4a-2c132601a033@18.66.102.11:443?path=%2F&security=tls&alpn=http%2F1.1&encryption=none&insecure=0&host=d1qgbph83a8fw2.cloudfront.net&fp=chrome&type=ws&allowInsecure=0&sni=d1qgbph83a8fw2.cloudfront.net#%F0%9F%87%A6%F0%9F%87%AA%20AE%20tls-0079

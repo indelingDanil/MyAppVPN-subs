@@ -1,0 +1,142 @@
+{
+  "alive_total": 1542,
+  "all_files": [
+    "all.txt"
+  ],
+  "counts": {
+    "by_country": {
+      "AE": 2,
+      "AR": 2,
+      "AT": 9,
+      "AU": 3,
+      "BE": 30,
+      "BG": 5,
+      "BR": 2,
+      "CA": 24,
+      "CH": 33,
+      "CO": 2,
+      "CZ": 4,
+      "DE": 299,
+      "DK": 1,
+      "EE": 23,
+      "ES": 33,
+      "FI": 34,
+      "FR": 53,
+      "GB": 39,
+      "GR": 4,
+      "HK": 12,
+      "HR": 2,
+      "HU": 3,
+      "IE": 2,
+      "IL": 2,
+      "IN": 5,
+      "IR": 2,
+      "IT": 25,
+      "JP": 102,
+      "KR": 4,
+      "KZ": 6,
+      "LT": 7,
+      "MX": 1,
+      "MY": 4,
+      "NG": 1,
+      "NL": 180,
+      "NO": 4,
+      "NZ": 1,
+      "PL": 36,
+      "PT": 1,
+      "RO": 4,
+      "RU": 10,
+      "SE": 22,
+      "SG": 25,
+      "SK": 3,
+      "TR": 15,
+      "TW": 4,
+      "US": 447,
+      "VN": 4,
+      "ZA": 3
+    },
+    "cidr_hit": 22,
+    "collected": 7205,
+    "mobile": 23,
+    "published": 1539,
+    "reality": 372,
+    "ru_tcp": {
+      "alive_blocked": 136,
+      "alive_ok": 335,
+      "alive_partial": 68,
+      "alive_unchecked": 1003,
+      "checked_this_run": 100,
+      "vless_blocked": 25
+    },
+    "tcp_alive": 6366,
+    "tls": 128,
+    "total": 500,
+    "transfer_ok": 406,
+    "transfer_tested": 450,
+    "xray_alive": 1542,
+    "xray_tested": 6366
+  },
+  "excluded": [
+    {
+      "url": "https://raw.githubusercontent.com/FLAT447/v2ray-lists/main/BLACK_FULL.txt",
+      "reason": "stale 8d",
+      "pinned": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/FLAT447/v2ray-lists/main/WHITE_FULL.txt",
+      "reason": "stale 8d",
+      "pinned": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/yitong2333/proxy-minging/main/v2ray.txt",
+      "reason": "stale 18d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/pog7x/vpn-configs/master/githubmirror/3.txt",
+      "reason": "stale 18d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/pie-with-jam/PulseProxy/main/githubmirror/3.txt",
+      "reason": "stale 18d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/DarkRoyalty/shnajder-vpn-configs/main/githubmirror/3.txt",
+      "reason": "stale 18d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/sakazxc1400-creator/free-vpn-sub/data/output/sub-full.txt",
+      "reason": "404 (gone since 2026-12-17)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/whoahaow/rjsxrd/main/githubmirror/bypass/bypass-5.txt",
+      "reason": "stale 15d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/alireza786786/V2RAY-BREACHING-THE-BARRIERS/main/sub/normal/10Dream-VpnClashFaCollector-ping_passed.txt",
+      "reason": "stale 18d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/sakazxc1400-creator/free-vpn-sub/data/output/sub.txt",
+      "reason": "404 (gone since 2026-12-17)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/by-country/v2ray-base64-NL.txt",
+      "reason": "404 (gone since 2026-12-19)"
+    }
+  ],
+  "files": {
+    "all.txt": 1539,
+    "mobile.txt": 23,
+    "reality.txt": 500,
+    "vless.txt": 500
+  },
+  "schema": 1,
+  "sources_used": 282,
+  "updated_at": "2026-12-19T19:15:03Z",
+  "validate": {
+    "shards": 3,
+    "shards_missing": [],
+    "untested": 0,
+    "xray_skipped": false
+  }
+}

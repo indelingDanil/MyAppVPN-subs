@@ -1,0 +1,2 @@
+vless://88a1d8c8-b9b3-47b4-a4b8-06a62078c26e@login.arakphone.ir:1255?security=reality&encryption=mlkem768x25519plus.native.0rtt._emBTD4o5oJ_vTiknpo7sIOKWLDyOmrL9mtiSuGoYjk&pbk=wN0rhCZIOhK--scag8LhnrEk5eDgEUQWat61ZtFcsj0&headerType=none&fp=chrome&type=tcp&flow=xtls-rprx-vision&sni=farsroid.ir&sid=acf5cad48d9735b1#%F0%9F%87%AE%F0%9F%87%B7%20IR%20reality-0416
+vless://9955847f-fa71-4179-8123-1a30c275f51a@api2.safebridge.ir:8443?alpn=http%2F1.1&fp=random&host=uk.safebridge.ir&path=%2F&security=tls&sni=uk.safebridge.ir&type=ws#%F0%9F%87%AE%F0%9F%87%B7%20IR%20tls-0341
