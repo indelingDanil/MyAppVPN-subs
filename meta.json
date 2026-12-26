@@ -1,0 +1,142 @@
+{
+  "alive_total": 2219,
+  "all_files": [
+    "all.txt"
+  ],
+  "counts": {
+    "by_country": {
+      "AE": 4,
+      "AM": 1,
+      "AR": 2,
+      "AT": 25,
+      "AU": 6,
+      "AZ": 5,
+      "BE": 32,
+      "BG": 7,
+      "BH": 1,
+      "BR": 8,
+      "CA": 43,
+      "CH": 42,
+      "CL": 1,
+      "CM": 3,
+      "CO": 2,
+      "CZ": 4,
+      "DE": 245,
+      "DK": 4,
+      "EE": 12,
+      "ES": 47,
+      "FI": 33,
+      "FR": 204,
+      "GB": 131,
+      "GR": 3,
+      "HK": 15,
+      "HR": 2,
+      "HU": 2,
+      "ID": 4,
+      "IE": 16,
+      "IL": 5,
+      "IN": 3,
+      "IT": 37,
+      "JP": 62,
+      "KR": 15,
+      "KW": 1,
+      "KZ": 8,
+      "LT": 7,
+      "LU": 1,
+      "LV": 5,
+      "MK": 3,
+      "MX": 6,
+      "NG": 5,
+      "NL": 210,
+      "NO": 5,
+      "NZ": 2,
+      "PE": 5,
+      "PL": 96,
+      "PT": 3,
+      "RO": 6,
+      "RU": 12,
+      "SC": 1,
+      "SE": 76,
+      "SG": 79,
+      "SI": 3,
+      "SK": 1,
+      "TH": 4,
+      "TR": 14,
+      "TW": 2,
+      "US": 500,
+      "VN": 6,
+      "ZA": 7
+    },
+    "cidr_hit": 41,
+    "collected": 37137,
+    "mobile": 38,
+    "published": 2217,
+    "reality": 357,
+    "ru_tcp": {
+      "alive_blocked": 51,
+      "alive_ok": 295,
+      "alive_partial": 105,
+      "alive_unchecked": 1768,
+      "checked_this_run": 100,
+      "vless_blocked": 0
+    },
+    "tcp_alive": 25797,
+    "tls": 143,
+    "total": 500,
+    "transfer_ok": 1829,
+    "transfer_tested": 1950,
+    "xray_alive": 2219,
+    "xray_tested": 25797
+  },
+  "excluded": [
+    {
+      "url": "https://raw.githubusercontent.com/FLAT447/v2ray-lists/main/BLACK_FULL.txt",
+      "reason": "stale 15d",
+      "pinned": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/FLAT447/v2ray-lists/main/WHITE_FULL.txt",
+      "reason": "stale 15d",
+      "pinned": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/yitong2333/proxy-minging/main/v2ray.txt",
+      "reason": "stale 25d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/pog7x/vpn-configs/master/githubmirror/3.txt",
+      "reason": "stale 25d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/pie-with-jam/PulseProxy/main/githubmirror/3.txt",
+      "reason": "stale 25d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/DarkRoyalty/shnajder-vpn-configs/main/githubmirror/3.txt",
+      "reason": "stale 25d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/koffecito/KnetaProxy/main/sub/all.txt",
+      "reason": "404 (gone since 2026-12-25)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/hans-thomas/v2ray-subscription/master/servers.txt",
+      "reason": "stale 11d"
+    }
+  ],
+  "files": {
+    "all.txt": 2217,
+    "mobile.txt": 38,
+    "reality.txt": 500,
+    "vless.txt": 500
+  },
+  "schema": 1,
+  "sources_used": 278,
+  "updated_at": "2026-12-26T17:48:49Z",
+  "validate": {
+    "shards": 13,
+    "shards_missing": [],
+    "untested": 0,
+    "xray_skipped": false
+  }
+}
