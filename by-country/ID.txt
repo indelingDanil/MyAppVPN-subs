@@ -1,0 +1,2 @@
+vless://ca89d559-5459-4bce-8ace-dd46bc72c7e7@103.77.106.197:443?flow=xtls-rprx-vision&fp=chrome&headerType=none&host=www.ubuntu.com&path=/&pbk=mm8q031wZVhxgpgIGS7L59xgaTo6iaqWvUv6MbAx3RE&security=reality&sid=d89f9c220834f97d&sni=www.ubuntu.com&type=tcp#%F0%9F%87%AE%F0%9F%87%A9%20ID%20reality-0101
+vless://e48d1002-d135-414d-b707-dc374037c531@139.190.124.17:25544?fp=firefox&headerType=http&path=/&pbk=j4Bl0kO4A5kLGFR5LznPSvWQjjJZ47UEGIWOZfuwIlI&security=reality&sid=19312731e63e2dce&sni=www.google.com#%F0%9F%87%AE%F0%9F%87%A9%20ID%20reality-0985

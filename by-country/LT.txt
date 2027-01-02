@@ -1,0 +1,2 @@
+vless://5ebaf7fe-d193-4f76-a98f-c7dfdfcd77ff@app.streamru15.net:443?encryption=none&flow=xtls-rprx-vision&type=tcp&security=reality&sni=app.streamru15.net&fp=firefox&pbk=bkKOiMl4vnU10lZSEEL0Uj5dqKKNXW8I2t86Fo9sVmw&sid=7594d4e0&spx=/#%F0%9F%87%B1%F0%9F%87%B9%20LT%20reality-0004
+vless://d96d4e3a-a2ff-4f63-979e-632b79d16fcb@157.22.192.234:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.lamoda.ru&fp=firefox&pbk=0QKHNeUlTml7kO4c7nGYQTs8za2_lG1S4m3aRcR0yWg&sid=14b06766e0c1d3b2&type=tcp&headerType=none#%F0%9F%87%B1%F0%9F%87%B9%20LT%20reality-0083

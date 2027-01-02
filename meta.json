@@ -1,0 +1,131 @@
+{
+  "alive_total": 2222,
+  "all_files": [
+    "all.txt"
+  ],
+  "counts": {
+    "by_country": {
+      "AE": 1,
+      "AM": 1,
+      "AR": 2,
+      "AT": 15,
+      "AU": 2,
+      "BE": 32,
+      "BG": 4,
+      "BH": 1,
+      "BR": 11,
+      "CA": 31,
+      "CH": 42,
+      "CL": 2,
+      "CN": 7,
+      "CO": 2,
+      "CZ": 2,
+      "DE": 253,
+      "DK": 3,
+      "EE": 9,
+      "ES": 46,
+      "FI": 31,
+      "FR": 192,
+      "GB": 109,
+      "GR": 4,
+      "HK": 25,
+      "HR": 2,
+      "HU": 2,
+      "ID": 2,
+      "IE": 5,
+      "IL": 3,
+      "IN": 6,
+      "IR": 1,
+      "IT": 38,
+      "JP": 63,
+      "KR": 16,
+      "KZ": 5,
+      "LT": 2,
+      "LV": 9,
+      "MX": 6,
+      "MY": 2,
+      "NG": 2,
+      "NL": 164,
+      "NO": 5,
+      "NZ": 2,
+      "OM": 1,
+      "PE": 2,
+      "PL": 75,
+      "PT": 4,
+      "RO": 7,
+      "RU": 8,
+      "SA": 3,
+      "SE": 38,
+      "SG": 92,
+      "SK": 2,
+      "TR": 9,
+      "TW": 6,
+      "US": 500,
+      "VN": 7,
+      "ZA": 5
+    },
+    "cidr_hit": 41,
+    "collected": 42022,
+    "mobile": 37,
+    "published": 2219,
+    "reality": 357,
+    "ru_tcp": {
+      "alive_blocked": 38,
+      "alive_ok": 240,
+      "alive_partial": 183,
+      "alive_unchecked": 1761,
+      "checked_this_run": 100,
+      "vless_blocked": 2
+    },
+    "tcp_alive": 27628,
+    "tls": 143,
+    "total": 500,
+    "transfer_ok": 1384,
+    "transfer_tested": 2153,
+    "xray_alive": 2222,
+    "xray_tested": 27628
+  },
+  "excluded": [
+    {
+      "url": "https://raw.githubusercontent.com/FLAT447/v2ray-lists/main/BLACK_FULL.txt",
+      "reason": "stale 22d",
+      "pinned": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/FLAT447/v2ray-lists/main/WHITE_FULL.txt",
+      "reason": "stale 22d",
+      "pinned": true
+    },
+    {
+      "url": "https://raw.githubusercontent.com/kasesm/Free-Config/main/all_raw.txt",
+      "reason": "404 (gone since 2026-12-28)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/kasesm/Free-Config/main/vless_raw.txt",
+      "reason": "404 (gone since 2026-12-28)"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/noahclanman/free-xray-gcp/main/output/all/configs_base64.txt",
+      "reason": "stale 11d"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/Barabama/FreeNodes/main/nodes/yudou.txt",
+      "reason": "stale 12d"
+    }
+  ],
+  "files": {
+    "all.txt": 2219,
+    "mobile.txt": 37,
+    "reality.txt": 500,
+    "vless.txt": 500
+  },
+  "schema": 1,
+  "sources_used": 275,
+  "updated_at": "2027-01-02T16:28:50Z",
+  "validate": {
+    "shards": 15,
+    "shards_missing": [],
+    "untested": 0,
+    "xray_skipped": false
+  }
+}
